@@ -7,6 +7,8 @@ import {
   Settings2, SlidersHorizontal, Sun, Zap
 } from "lucide-react";
 
+type DisplayMode = { width: number; height: number; refresh: number; current: boolean };
+
 type Display = {
   id: number; name: string; model: string; resolution: string; refresh: string;
   gpu: string; primary: boolean; x: number; y: number; width: number; height: number;
@@ -76,6 +78,44 @@ function App() {
     return () => { cancelled = true; };
   }, [selectedId, displays]);
 
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
+    setDisplayModes([]);
+    setModeMessage("正在读取可用显示模式…");
+    invoke<DisplayMode[]>("get_display_modes", { deviceName: selected.name })
+      .then(items => {
+        if (cancelled) return;
+        setDisplayModes(items);
+        const current = items.find(item => item.current) ?? items[0];
+        setSelectedModeKey(current ? `${current.width}x${current.height}@${current.refresh}` : "");
+        setModeMessage(`检测到 ${items.length} 种可用模式`);
+      })
+      .catch(error => {
+        if (!cancelled) setModeMessage(String(error));
+      });
+    return () => { cancelled = true; };
+  }, [selectedId, displays]);
+
+  const applyDisplayMode = async () => {
+    if (!selected || !selectedModeKey || applyingMode) return;
+    const [resolution, rate] = selectedModeKey.split("@");
+    const [width, height] = resolution.split("x").map(Number);
+    const refresh = Number(rate);
+    if (!window.confirm(`确定将「${selected.model}」切换为 ${width} × ${height}、${refresh} Hz 吗？如果画面异常，Windows 通常会在确认超时后恢复。`)) return;
+    setApplyingMode(true);
+    setModeMessage("正在测试并应用显示模式…");
+    try {
+      await invoke("set_display_mode", { deviceName: selected.name, width, height, refresh });
+      await refreshDisplays();
+      setModeMessage("显示模式已应用");
+    } catch (error) {
+      setModeMessage(String(error));
+    } finally {
+      setApplyingMode(false);
+    }
+  };
+
   const applyBrightness = async () => {
     if (!selected || !brightnessSupported || applyingBrightness) return;
     setApplyingBrightness(true);
@@ -109,6 +149,10 @@ function App() {
   const [brightnessSupported, setBrightnessSupported] = useState(false);
   const [brightnessMessage, setBrightnessMessage] = useState("正在检测硬件亮度接口…");
   const [applyingBrightness, setApplyingBrightness] = useState(false);
+  const [displayModes, setDisplayModes] = useState<DisplayMode[]>([]);
+  const [selectedModeKey, setSelectedModeKey] = useState("");
+  const [modeMessage, setModeMessage] = useState("正在读取可用显示模式…");
+  const [applyingMode, setApplyingMode] = useState(false);
   const [mode, setMode] = useState("标准模式");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
@@ -175,6 +219,13 @@ function App() {
             <div className="control-grid">
               <div className="control-card"><div className="control-heading"><div><Sun size={17}/><strong>亮度</strong></div><span>{brightness}%</span></div><input aria-label="亮度" type="range" min={brightnessRange.min} max={brightnessRange.max} value={brightness} disabled={!brightnessSupported} onChange={e => setBrightness(Number(e.target.value))}/><div className="range-labels"><span>0%</span><span>100%</span></div><div className="brightness-actions"><p className="control-footnote">{brightnessMessage}</p><button className="apply-button" disabled={!brightnessSupported || applyingBrightness} onClick={() => void applyBrightness()}>{applyingBrightness ? "正在应用…" : "应用亮度"}</button></div></div>
               <div className="control-card"><div className="control-heading"><div><Aperture size={17}/><strong>画面模式</strong></div><span className="muted-inline">OSD / DDC-CI</span></div><div className="mode-pills">{[{name:"标准",icon:Sun},{name:"阅读",icon:BookOpen},{name:"电影",icon:Clapperboard},{name:"游戏",icon:Gamepad2}].map(m => <button key={m.name} onClick={() => setMode(m.name + "模式")} className={mode === m.name + "模式" ? "mode-pill active" : "mode-pill"}><m.icon size={14}/>{m.name}</button>)}</div><p className="control-footnote">当前选择：{mode} · 尚未发送硬件指令</p></div>
+            </div>
+            <div className="mode-settings">
+              <div><strong>分辨率与刷新率</strong><p>{modeMessage}</p></div>
+              <select aria-label="显示模式" value={selectedModeKey} onChange={event => setSelectedModeKey(event.target.value)} disabled={displayModes.length === 0 || applyingMode}>
+                {displayModes.map(item => <option key={`${item.width}x${item.height}@${item.refresh}`} value={`${item.width}x${item.height}@${item.refresh}`}>{item.width} × {item.height} · {item.refresh} Hz{item.current ? "（当前）" : ""}</option>)}
+              </select>
+              <button className="apply-button" disabled={!selectedModeKey || applyingMode} onClick={() => void applyDisplayMode()}>{applyingMode ? "正在应用…" : "应用显示模式"}</button>
             </div>
             <div className="action-row"><button className="secondary-action" disabled={selected.primary || settingPrimary} onClick={() => void makePrimary()}><Check size={15}/>{selected.primary ? "当前为主屏幕" : settingPrimary ? "正在设置…" : "设为主屏幕"}</button><button className="danger-action" disabled><Power size={15}/>停用此显示器（开发中）</button><span>{actionError || "设置主屏幕将调用 Windows 显示配置接口。"}</span></div></> : <div className="empty-state">选择一个已检测到的显示器以查看详情。</div>}
           </section>
