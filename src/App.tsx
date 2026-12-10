@@ -30,10 +30,11 @@ function App() {
   const [displays] = useState(demoDisplays);
   const [brightness, setBrightness] = useState(72);
   const [mode, setMode] = useState("标准模式");
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const selected = displays.find(d => d.id === selectedId) ?? displays[0];
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" data-theme={theme}>
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Monitor size={19}/></div><span>Display<span className="brand-light">Hub</span></span><span className="version">0.1</span></div>
         <div className="side-caption">WORKSPACE</div>
@@ -44,7 +45,7 @@ function App() {
       </aside>
 
       <section className="main-panel">
-        <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新"><RefreshCw size={17}/></button></div></header>
+        <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button theme-button" title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"} aria-label="切换主题" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新"><RefreshCw size={17}/></button></div></header>
         <div className="content">
           <div className="page-heading"><div><div className="eyebrow">DISPLAY MANAGEMENT</div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button"><RefreshCw size={15}/>刷新设备</button></div>
           <div className="notice"><Zap size={16}/><span>当前为界面预览版本，硬件控制将在后续阶段接入。目前为界面预览：仅 G3 的 1920 × 1080 / 220 Hz 来自你提供的信息，其余参数等待本机检测。</span><button>了解详情</button></div>
