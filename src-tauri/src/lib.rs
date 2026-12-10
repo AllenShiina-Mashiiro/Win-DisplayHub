@@ -8,7 +8,8 @@ use windows_sys::Win32::Graphics::Gdi::{
     MonitorFromPoint, MONITOR_DEFAULTTONEAREST,
     EnumDisplayDevicesW, EnumDisplaySettingsW, DISPLAY_DEVICEW, DEVMODEW,
     ChangeDisplaySettingsExW, DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICE_PRIMARY_DEVICE,
-    ENUM_CURRENT_SETTINGS, CDS_SET_PRIMARY, CDS_UPDATEREGISTRY,
+    ENUM_CURRENT_SETTINGS, CDS_SET_PRIMARY, CDS_UPDATEREGISTRY, CDS_TEST,
+    DM_PELSWIDTH, DM_PELSHEIGHT, DM_DISPLAYFREQUENCY,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -127,6 +128,109 @@ fn set_primary_display(device_name: String) -> Result<(), String> {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct DisplayMode {
+    width: u32,
+    height: u32,
+    refresh: u32,
+    current: bool,
+}
+
+#[tauri::command]
+fn get_display_modes(device_name: String) -> Result<Vec<DisplayMode>, String> {
+    let device_name_wide: Vec<u16> = device_name.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut current: DEVMODEW = unsafe { std::mem::zeroed() };
+    current.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+    let has_current = unsafe {
+        EnumDisplaySettingsW(device_name_wide.as_ptr(), ENUM_CURRENT_SETTINGS, &mut current)
+    } != 0;
+    let mut modes = Vec::new();
+    let mut index = 0u32;
+    loop {
+        let mut mode: DEVMODEW = unsafe { std::mem::zeroed() };
+        mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        if unsafe { EnumDisplaySettingsW(device_name_wide.as_ptr(), index, &mut mode) } == 0 {
+            break;
+        }
+        index += 1;
+        if mode.dmPelsWidth < 640 || mode.dmPelsHeight < 480 || mode.dmDisplayFrequency < 24 {
+            continue;
+        }
+        if mode.dmPelsWidth > 7680 || mode.dmPelsHeight > 4320 {
+            continue;
+        }
+        let item = DisplayMode {
+            width: mode.dmPelsWidth,
+            height: mode.dmPelsHeight,
+            refresh: mode.dmDisplayFrequency,
+            current: has_current
+                && mode.dmPelsWidth == current.dmPelsWidth
+                && mode.dmPelsHeight == current.dmPelsHeight
+                && mode.dmDisplayFrequency == current.dmDisplayFrequency,
+        };
+        if !modes.iter().any(|existing: &DisplayMode| {
+            existing.width == item.width
+                && existing.height == item.height
+                && existing.refresh == item.refresh
+        }) {
+            modes.push(item);
+        }
+        if index > 4096 {
+            break;
+        }
+    }
+    modes.sort_by_key(|mode| (mode.width, mode.height, mode.refresh));
+    if modes.is_empty() {
+        return Err("Windows 没有返回该显示器可用的显示模式。".to_string());
+    }
+    Ok(modes)
+}
+
+#[tauri::command]
+fn set_display_mode(device_name: String, width: u32, height: u32, refresh: u32) -> Result<(), String> {
+    if width < 640 || height < 480 || width > 7680 || height > 4320 || refresh < 24 || refresh > 1000 {
+        return Err("显示模式参数超出允许范围。".to_string());
+    }
+    let device_name_wide: Vec<u16> = device_name.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut mode: DEVMODEW = unsafe { std::mem::zeroed() };
+    mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+    if unsafe { EnumDisplaySettingsW(device_name_wide.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode) } == 0 {
+        return Err("无法读取显示器当前模式。".to_string());
+    }
+    mode.dmPelsWidth = width;
+    mode.dmPelsHeight = height;
+    mode.dmDisplayFrequency = refresh;
+    mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
+
+    let test = unsafe {
+        ChangeDisplaySettingsExW(
+            device_name_wide.as_ptr(),
+            &mode,
+            std::ptr::null_mut(),
+            CDS_TEST,
+            std::ptr::null(),
+        )
+    };
+    if test != 0 {
+        return Err(format!("Windows 拒绝了该显示模式，测试返回代码：{test}"));
+    }
+    let result = unsafe {
+        ChangeDisplaySettingsExW(
+            device_name_wide.as_ptr(),
+            &mode,
+            std::ptr::null_mut(),
+            CDS_UPDATEREGISTRY,
+            std::ptr::null(),
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(format!("应用显示模式失败，Windows 返回代码：{result}"))
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct BrightnessInfo {
     current: u32,
     minimum: u32,
@@ -221,7 +325,7 @@ fn set_display_brightness(device_name: String, percent: u32) -> Result<(), Strin
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness])
+        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness, get_display_modes, set_display_mode])
         .run(tauri::generate_context!())
         .expect("error while running Display Hub");
 }
