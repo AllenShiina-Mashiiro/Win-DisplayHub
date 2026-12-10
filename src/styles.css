@@ -247,3 +247,9 @@ body { font-size: 15px; }
   .sidebar { width: 220px; flex-basis: 220px; }
   .content { padding: 26px 24px; }
 }
+
+.brightness-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brightness-actions .control-footnote { min-width: 0; overflow-wrap: anywhere; }
+.apply-button { flex: 0 0 auto; padding: 6px 10px; border: 1px solid var(--accent); border-radius: 4px; background: var(--accent); color: #fff; font-size: 12px; }
+.apply-button:disabled { opacity: .45; cursor: not-allowed; }
+.control-card input[type="range"]:disabled { opacity: .4; cursor: not-allowed; }
