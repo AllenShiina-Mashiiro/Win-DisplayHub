@@ -77,7 +77,7 @@ function App() {
         <div className="side-caption">工作区</div>
         <nav>{navItems.map(item => <button key={item.label} className={activeNav === item.label ? "nav-item active" : "nav-item"} onClick={() => setActiveNav(item.label)}><item.icon size={17}/>{item.label}{item.label === "显示器总览" && <span className="nav-dot"/>}</button>)}</nav>
         <div className="side-caption device-caption">已连接的显示器 <span>{displays.length.toString().padStart(2, "0")}</span></div>
-        <div className="device-list">{displays.length === 0 ? <div className="empty-state">{loading ? "正在检测显示器…" : "未检测到活动显示器"}</div> : displays.map(d => <button key={d.id} className={selectedId === d.id ? "device-link selected" : "device-link"} onClick={() => setSelectedId(d.id)}><span className="device-indicator"/><span>{d.model}</span>{d.primary && <span className="mini-primary">主</span>}</button>)}</div>
+        <div className="device-list">{displays.length === 0 ? <div className="empty-state">{loading ? "正在检测显示器…" : "未检测到活动显示器"}</div> : displays.map((d, index) => <button key={d.id} className={selectedId === d.id ? "device-link selected" : "device-link"} onClick={() => setSelectedId(d.id)}><span className="device-indicator"/><span>{d.model}</span>{d.primary && <span className="mini-primary">主</span>}</button>)}</div>
         <div className="sidebar-bottom"><div className="status-line"><span className="online-dot"/>系统运行正常</div><button className="nav-item"><Settings2 size={17}/>应用设置</button><div className="profile"><div className="avatar">A</div><div><strong>Display Hub</strong><small>Windows 控制中心</small></div><MoreHorizontal size={18}/></div></div>
       </aside>
 
@@ -91,7 +91,7 @@ function App() {
             <div className="section-title"><div><h2>显示器布局</h2><p>选择显示器以查看详细信息</p></div><span className="layout-hint"><Command size={13}/> 拖动排列 · 即将支持</span></div>
             <div className="display-stage">
               <div className="display-canvas">
-                {displays.map(d => <button key={d.id} onClick={() => setSelectedId(d.id)} className={selectedId === d.id ? "monitor-card chosen" : "monitor-card"} style={{ left: `${d.x / 6400 * 100}%`, top: d.y === 0 ? "10%" : "20%", width: `${d.width / 6400 * 100}%`, height: `${d.height / 1440 * 78}%` }}>
+                {displays.map(d => <button key={d.id} onClick={() => setSelectedId(d.id)} className={selectedId === d.id ? "monitor-card chosen" : "monitor-card"} style={{ left: `${(d.x !== 0 ? d.x : index * 1920) / 6400 * 100}%`, top: d.y === 0 ? "10%" : "20%", width: `${d.width / 6400 * 100}%`, height: `${d.height / 1440 * 78}%` }}>
                   <div className="monitor-screen"><div className="screen-glow"/><Monitor size={30}/><strong>{d.id}</strong><span>{d.primary ? "主显示器" : d.kind}</span><small>{d.refresh}</small></div><div className="monitor-stand"/></button>)}
               </div>
               <div className="stage-footer"><span><i className="legend-dot primary-legend"/>主显示器</span><span><i className="legend-dot"/>扩展显示器</span><span className="stage-resolution">桌面工作区 · {displays.length} 台设备</span></div>
