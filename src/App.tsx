@@ -74,7 +74,7 @@ function App() {
         setBrightnessMessage(String(error));
       });
     return () => { cancelled = true; };
-  }, [selected?.name]);
+  }, [selectedId, displays]);
 
   const applyBrightness = async () => {
     if (!selected || !brightnessSupported || applyingBrightness) return;
