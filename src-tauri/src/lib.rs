@@ -52,7 +52,7 @@ fn get_displays() -> Result<Vec<DisplayInfo>, String> {
             EnumDisplaySettingsW(adapter.DeviceName.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode)
         } != 0;
 
-        let mut monitor = DISPLAY_DEVICEW::default();
+        let mut monitor: DISPLAY_DEVICEW = unsafe { std::mem::zeroed() };
         monitor.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
         let has_monitor = unsafe { EnumDisplayDevicesW(adapter.DeviceName.as_ptr(), 0, &mut monitor, 0) } != 0;
         let model = if has_monitor {
@@ -65,8 +65,8 @@ fn get_displays() -> Result<Vec<DisplayInfo>, String> {
         let width = if has_mode { mode.dmPelsWidth } else { 0 };
         let height = if has_mode { mode.dmPelsHeight } else { 0 };
         let refresh_rate = if has_mode { mode.dmDisplayFrequency } else { 0 };
-        let x = if has_mode { unsafe { mode.Anonymous1.Anonymous1.dmPosition.x } } else { 0 };
-        let y = if has_mode { unsafe { mode.Anonymous1.Anonymous1.dmPosition.y } } else { 0 };
+        let x = 0;
+        let y = 0;
 
         displays.push(DisplayInfo {
             id: displays.len() as u32 + 1,
