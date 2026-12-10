@@ -13,8 +13,8 @@ type Display = {
 };
 
 const demoDisplays: Display[] = [
-  { id: 1, name: "显示器 1", model: "N156HMA-GA1", resolution: "1920 × 1080", refresh: "144 Hz", gpu: "Intel / NVIDIA", primary: false, x: 0, y: 0, width: 1920, height: 1080, kind: "内置屏幕" },
-  { id: 2, name: "显示器 2", model: "P2510R2", resolution: "2560 × 1440", refresh: "165 Hz", gpu: "NVIDIA GeForce RTX 4060", primary: true, x: 1920, y: 0, width: 2560, height: 1440, kind: "外接显示器" },
+  { id: 1, name: "显示器 1", model: "N156HMA-GA1", resolution: "待检测", refresh: "—", gpu: "待检测", primary: false, x: 0, y: 0, width: 1920, height: 1080, kind: "内置屏幕" },
+  { id: 2, name: "显示器 2", model: "P2510R2", resolution: "待检测", refresh: "—", gpu: "待检测", primary: true, x: 1920, y: 0, width: 2560, height: 1440, kind: "外接显示器" },
   { id: 3, name: "显示器 3", model: "G3", resolution: "1920 × 1080", refresh: "220 Hz", gpu: "NVIDIA GeForce RTX 4060", primary: false, x: 4480, y: 0, width: 1920, height: 1080, kind: "外接显示器" }
 ];
 
@@ -47,7 +47,7 @@ function App() {
         <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新"><RefreshCw size={17}/></button></div></header>
         <div className="content">
           <div className="page-heading"><div><div className="eyebrow">DISPLAY MANAGEMENT</div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button"><RefreshCw size={15}/>刷新设备</button></div>
-          <div className="notice"><Zap size={16}/><span>当前为界面预览版本，硬件控制将在后续阶段接入。此处显示的是示例设备数据。</span><button>了解详情</button></div>
+          <div className="notice"><Zap size={16}/><span>当前为界面预览版本，硬件控制将在后续阶段接入。目前为界面预览：仅 G3 的 1920 × 1080 / 220 Hz 来自你提供的信息，其余参数等待本机检测。</span><button>了解详情</button></div>
 
           <section className="section-block">
             <div className="section-title"><div><h2>显示器布局</h2><p>选择显示器以查看详细信息</p></div><span className="layout-hint"><Command size={13}/> 拖动排列 · 即将支持</span></div>
