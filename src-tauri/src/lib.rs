@@ -97,9 +97,10 @@ fn set_primary_display(device_name: String) -> Result<(), String> {
         return Err("显示设备名称无效。".to_string());
     }
 
+    let device_name_wide: Vec<u16> = device_name.encode_utf16().chain(std::iter::once(0)).collect();
     let result = unsafe {
         ChangeDisplaySettingsExW(
-            device_name.as_ptr(),
+            device_name_wide.as_ptr(),
             std::ptr::null(),
             std::ptr::null_mut(),
             CDS_SET_PRIMARY | CDS_UPDATEREGISTRY,
