@@ -54,6 +54,41 @@ function App() {
 
   useEffect(() => { void refreshDisplays(); }, []);
 
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
+    setBrightnessSupported(false);
+    setBrightnessMessage("正在检测硬件亮度接口…");
+    invoke<{ current: number; minimum: number; maximum: number }>("get_display_brightness", { deviceName: selected.name })
+      .then(info => {
+        if (cancelled) return;
+        const span = Math.max(info.maximum - info.minimum, 1);
+        setBrightnessRange({ min: 0, max: 100 });
+        setBrightness(Math.round((info.current - info.minimum) * 100 / span));
+        setBrightnessSupported(true);
+        setBrightnessMessage("已连接显示器硬件亮度控制");
+      })
+      .catch(error => {
+        if (cancelled) return;
+        setBrightnessSupported(false);
+        setBrightnessMessage(String(error));
+      });
+    return () => { cancelled = true; };
+  }, [selected?.name]);
+
+  const applyBrightness = async () => {
+    if (!selected || !brightnessSupported || applyingBrightness) return;
+    setApplyingBrightness(true);
+    try {
+      await invoke("set_display_brightness", { deviceName: selected.name, percent: brightness });
+      setBrightnessMessage("亮度已应用到显示器");
+    } catch (error) {
+      setBrightnessMessage(String(error));
+    } finally {
+      setApplyingBrightness(false);
+    }
+  };
+
   const makePrimary = async () => {
     if (!selected || selected.primary || settingPrimary) return;
     const confirmed = window.confirm(`确定将「${selected.model}」设为主显示器吗？Windows 可能会调整桌面排列。`);
@@ -69,7 +104,11 @@ function App() {
       setSettingPrimary(false);
     }
   };
-  const [brightness, setBrightness] = useState(72);
+  const [brightness, setBrightness] = useState(50);
+  const [brightnessRange, setBrightnessRange] = useState({ min: 0, max: 100 });
+  const [brightnessSupported, setBrightnessSupported] = useState(false);
+  const [brightnessMessage, setBrightnessMessage] = useState("正在检测硬件亮度接口…");
+  const [applyingBrightness, setApplyingBrightness] = useState(false);
   const [mode, setMode] = useState("标准模式");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
@@ -134,7 +173,7 @@ function App() {
               <div className="detail-card"><span className="muted-label">显卡适配器</span><strong className="gpu-value"><GpuIcon />{selected.gpu}</strong><span className="subtext">图形输出设备</span></div>
             </div>
             <div className="control-grid">
-              <div className="control-card"><div className="control-heading"><div><Sun size={17}/><strong>亮度</strong></div><span>{brightness}%</span></div><input aria-label="亮度" type="range" min="0" max="100" value={brightness} onChange={e => setBrightness(Number(e.target.value))}/><div className="range-labels"><span>0%</span><span>100%</span></div><p className="control-footnote">硬件亮度控制 · 等待设备接口接入</p></div>
+              <div className="control-card"><div className="control-heading"><div><Sun size={17}/><strong>亮度</strong></div><span>{brightness}%</span></div><input aria-label="亮度" type="range" min={brightnessRange.min} max={brightnessRange.max} value={brightness} disabled={!brightnessSupported} onChange={e => setBrightness(Number(e.target.value))}/><div className="range-labels"><span>0%</span><span>100%</span></div><div className="brightness-actions"><p className="control-footnote">{brightnessMessage}</p><button className="apply-button" disabled={!brightnessSupported || applyingBrightness} onClick={() => void applyBrightness()}>{applyingBrightness ? "正在应用…" : "应用亮度"}</button></div></div>
               <div className="control-card"><div className="control-heading"><div><Aperture size={17}/><strong>画面模式</strong></div><span className="muted-inline">OSD / DDC-CI</span></div><div className="mode-pills">{[{name:"标准",icon:Sun},{name:"阅读",icon:BookOpen},{name:"电影",icon:Clapperboard},{name:"游戏",icon:Gamepad2}].map(m => <button key={m.name} onClick={() => setMode(m.name + "模式")} className={mode === m.name + "模式" ? "mode-pill active" : "mode-pill"}><m.icon size={14}/>{m.name}</button>)}</div><p className="control-footnote">当前选择：{mode} · 尚未发送硬件指令</p></div>
             </div>
             <div className="action-row"><button className="secondary-action" disabled={selected.primary || settingPrimary} onClick={() => void makePrimary()}><Check size={15}/>{selected.primary ? "当前为主屏幕" : settingPrimary ? "正在设置…" : "设为主屏幕"}</button><button className="danger-action" disabled><Power size={15}/>停用此显示器（开发中）</button><span>{actionError || "设置主屏幕将调用 Windows 显示配置接口。"}</span></div></> : <div className="empty-state">选择一个已检测到的显示器以查看详情。</div>}
