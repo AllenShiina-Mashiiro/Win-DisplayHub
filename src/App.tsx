@@ -4,7 +4,7 @@ import {
   Activity, Aperture, ArrowDownToLine, AudioWaveform, BookOpen, Check,
   ChevronDown, CircleHelp, Clapperboard, Command, Gauge, Gamepad2,
   LayoutDashboard, Monitor, Moon, MoreHorizontal, Power, RefreshCw,
-  Settings2, SlidersHorizontal, Sun, Zap
+  Settings2, SlidersHorizontal, Sun, Zap, Trash2, Play, Save
 } from "lucide-react";
 
 type DisplayMode = { width: number; height: number; refresh: number; current: boolean };
@@ -29,6 +29,88 @@ function GpuIcon() {
       <rect x="7" y="8" width="7" height="6" rx="1" stroke="currentColor" strokeWidth="1.4"/>
       <path d="M18 9h2v5h-2M6 17v2m4-2v2m4-2v2M3 8H1m2 4H1m17 5h2v-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
+  );
+}
+
+
+type ScenePreset = {
+  id: string;
+  name: string;
+  displays: Array<{ deviceName: string; model: string; width: number; height: number; refresh: number; primary: boolean }>;
+};
+
+function ScenePresets({ displays }: { displays: Display[] }) {
+  const [presets, setPresets] = useState<ScenePreset[]>(() => {
+    try { return JSON.parse(localStorage.getItem("display-hub-scenes") || "[]") as ScenePreset[]; }
+    catch { return []; }
+  });
+  const [message, setMessage] = useState("");
+  const [applying, setApplying] = useState(false);
+
+  useEffect(() => {
+    try { localStorage.setItem("display-hub-scenes", JSON.stringify(presets)); }
+    catch { setMessage("本机存储不可用，预设无法保存。"); }
+  }, [presets]);
+
+  const saveCurrent = () => {
+    if (!displays.length) return;
+    const name = window.prompt("为当前显示器配置命名：", "我的显示方案");
+    if (!name?.trim()) return;
+    const snapshot = displays.map(display => {
+      const resolution = display.resolution.match(/(\d+)\s*[×x]\s*(\d+)/);
+      const refresh = Number(display.refresh.match(/\d+/)?.[0] || 0);
+      return {
+        deviceName: display.name, model: display.model,
+        width: Number(resolution?.[1] || 0), height: Number(resolution?.[2] || 0),
+        refresh, primary: display.primary,
+      };
+    });
+    setPresets(current => [...current, { id: Date.now().toString() + Math.random().toString(36).slice(2, 7), name: name.trim(), displays: snapshot }]);
+    setMessage("已保存显示器、分辨率、刷新率和主屏幕配置。");
+  };
+
+  const applyPreset = async (preset: ScenePreset) => {
+    if (applying || !window.confirm("应用「" + preset.name + "」？将更改已保存设备的显示模式和主屏幕。")) return;
+    setApplying(true);
+    setMessage("正在应用显示方案…");
+    try {
+      for (const item of preset.displays) {
+        if (item.width && item.height && item.refresh >= 24) {
+          await invoke("set_display_mode", { deviceName: item.deviceName, width: item.width, height: item.height, refresh: item.refresh });
+        }
+      }
+      const primary = preset.displays.find(item => item.primary);
+      if (primary) await invoke("set_primary_display", { deviceName: primary.deviceName });
+      setMessage("已向 Windows 应用「" + preset.name + "」配置。");
+    } catch (error) {
+      setMessage("应用未完全完成：" + String(error));
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  return (
+    <div className="scene-page">
+      <div className="page-heading">
+        <div><h1>场景预设</h1><p>保存和恢复常用的多显示器配置。</p></div>
+        <button className="refresh-button" onClick={saveCurrent} disabled={!displays.length || applying}><Save size={15}/>保存当前配置</button>
+      </div>
+      <div className="notice"><Aperture size={16}/><span>预设保存在本机；当前包含显示器、分辨率、刷新率和主屏幕。亮度与厂商 OSD 模式暂未纳入。</span></div>
+      {message && <p className="scene-message">{message}</p>}
+      {!presets.length ? <div className="scene-empty"><Monitor size={30}/><strong>还没有场景预设</strong><span>先调整显示器配置，再保存当前配置。</span></div> :
+        <div className="scene-list">{presets.map(preset => (
+          <article className="scene-card" key={preset.id}>
+            <div className="scene-card-top"><div className="scene-icon"><Aperture size={20}/></div><strong>{preset.name}</strong></div>
+            <div className="scene-device-list">{preset.displays.map(item => (
+              <div key={item.deviceName}><span>{item.model}{item.primary ? " · 主屏幕" : ""}</span><small>{item.width && item.height ? item.width + " × " + item.height + " · " + item.refresh + " Hz" : "显示模式未知"}</small></div>
+            ))}</div>
+            <div className="scene-card-actions">
+              <button className="secondary-action" onClick={() => void applyPreset(preset)} disabled={applying}><Play size={14}/>{applying ? "正在应用…" : "应用方案"}</button>
+              <button className="scene-delete" title="删除预设" aria-label={"删除" + preset.name} onClick={() => setPresets(current => current.filter(item => item.id !== preset.id))}><Trash2 size={16}/></button>
+            </div>
+          </article>
+        ))}</div>}
+    </div>
   );
 }
 
@@ -204,7 +286,7 @@ function App() {
 
       <section className="main-panel">
         <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button theme-button" title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"} aria-label="切换主题" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新设备" onClick={() => void refreshDisplays()}><RefreshCw size={17}/></button></div></header>
-        <div className="content">
+        <div className="content">\n          {activeNav === "场景预设" && <ScenePresets displays={displays}/>}\n          <div className="overview-content" style={{ display: activeNav === "场景预设" ? "none" : "block" }}>
           <div className="page-heading"><div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button" onClick={() => void refreshDisplays()} disabled={loading}><RefreshCw size={15}/>{loading ? "正在检测…" : "刷新设备"}</button></div>
           <div className="notice"><Zap size={16}/><span>{loadError ? `检测失败：${loadError}` : loading ? "正在读取 Windows 当前显示设备…" : `已从 Windows 检测到 ${displays.length} 台活动显示设备。显示信息以系统返回结果为准。`}</span></div>
 
