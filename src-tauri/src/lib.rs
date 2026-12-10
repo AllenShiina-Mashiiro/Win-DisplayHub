@@ -1,7 +1,8 @@
 use serde::Serialize;
 use windows_sys::Win32::Graphics::Gdi::{
     EnumDisplayDevicesW, EnumDisplaySettingsW, DISPLAY_DEVICEW, DEVMODEW,
-    DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICE_PRIMARY_DEVICE, ENUM_CURRENT_SETTINGS,
+    ChangeDisplaySettingsExW, DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICE_PRIMARY_DEVICE,
+    ENUM_CURRENT_SETTINGS, CDS_SET_PRIMARY, CDS_UPDATEREGISTRY,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -90,10 +91,33 @@ fn get_displays() -> Result<Vec<DisplayInfo>, String> {
     Ok(displays)
 }
 
+#[tauri::command]
+fn set_primary_display(device_name: String) -> Result<(), String> {
+    if device_name.trim().is_empty() {
+        return Err("显示设备名称无效。".to_string());
+    }
+
+    let result = unsafe {
+        ChangeDisplaySettingsExW(
+            device_name.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            CDS_SET_PRIMARY | CDS_UPDATEREGISTRY,
+            std::ptr::null(),
+        )
+    };
+
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(format!("Windows 设置主显示器失败，返回代码：{result}"))
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_displays])
+        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display])
         .run(tauri::generate_context!())
         .expect("error while running Display Hub");
 }
