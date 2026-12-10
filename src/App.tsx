@@ -87,6 +87,15 @@ function App() {
     }
   }, [theme]);
   const selected = displays.find(d => d.id === selectedId) ?? displays[0];
+  const layoutBounds = displays.reduce((bounds, display) => ({
+    minX: Math.min(bounds.minX, display.x),
+    minY: Math.min(bounds.minY, display.y),
+    maxX: Math.max(bounds.maxX, display.x + Math.max(display.width, 1)),
+    maxY: Math.max(bounds.maxY, display.y + Math.max(display.height, 1)),
+  }), { minX: 0, minY: 0, maxX: 1, maxY: 1 });
+  const layoutScale = Math.min(700 / Math.max(layoutBounds.maxX - layoutBounds.minX, 1), 170 / Math.max(layoutBounds.maxY - layoutBounds.minY, 1));
+  const layoutWidth = (layoutBounds.maxX - layoutBounds.minX) * layoutScale;
+  const layoutHeight = (layoutBounds.maxY - layoutBounds.minY) * layoutScale;
 
   return (
     <main className="app-shell" data-theme={theme}>
@@ -109,7 +118,7 @@ function App() {
             <div className="section-title"><div><h2>显示器布局</h2><p>选择显示器以查看详细信息</p></div><span className="layout-hint"><Command size={13}/> 拖动排列 · 即将支持</span></div>
             <div className="display-stage">
               <div className="display-canvas">
-                {displays.map((d, index) => <button key={d.id} onClick={() => setSelectedId(d.id)} className={selectedId === d.id ? "monitor-card chosen" : "monitor-card"} style={{ left: `${(d.x !== 0 ? d.x : index * 1920) / 6400 * 100}%`, top: d.y === 0 ? "10%" : "20%", width: `${d.width / 6400 * 100}%`, height: `${d.height / 1440 * 78}%` }}>
+                {displays.map(d => <button key={d.id} onClick={() => setSelectedId(d.id)} className={selectedId === d.id ? "monitor-card chosen" : "monitor-card"} style={{ left: `calc(50% - ${layoutWidth / 2}px + ${(d.x - layoutBounds.minX) * layoutScale}px)`, top: `calc(50% - ${layoutHeight / 2}px + ${(d.y - layoutBounds.minY) * layoutScale}px)`, width: `${Math.max(d.width * layoutScale, 75)}px`, height: `${Math.max(d.height * layoutScale, 88)}px` }}>
                   <div className="monitor-screen"><div className="screen-glow"/><Monitor size={30}/><strong>{d.id}</strong><span>{d.primary ? "主显示器" : d.kind}</span><small>{d.refresh}</small></div><div className="monitor-stand"/></button>)}
               </div>
               <div className="stage-footer"><span><i className="legend-dot primary-legend"/>主显示器</span><span><i className="legend-dot"/>扩展显示器</span><span className="stage-resolution">桌面工作区 · {displays.length} 台设备</span></div>
