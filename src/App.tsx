@@ -35,6 +35,8 @@ function App() {
   const [displays, setDisplays] = useState<Display[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [settingPrimary, setSettingPrimary] = useState(false);
 
   const refreshDisplays = async () => {
     setLoading(true);
@@ -51,6 +53,22 @@ function App() {
   };
 
   useEffect(() => { void refreshDisplays(); }, []);
+
+  const makePrimary = async () => {
+    if (!selected || selected.primary || settingPrimary) return;
+    const confirmed = window.confirm(`确定将「${selected.model}」设为主显示器吗？Windows 可能会调整桌面排列。`);
+    if (!confirmed) return;
+    setSettingPrimary(true);
+    setActionError("");
+    try {
+      await invoke("set_primary_display", { deviceName: selected.name });
+      await refreshDisplays();
+    } catch (error) {
+      setActionError(String(error));
+    } finally {
+      setSettingPrimary(false);
+    }
+  };
   const [brightness, setBrightness] = useState(72);
   const [mode, setMode] = useState("标准模式");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -91,7 +109,7 @@ function App() {
             <div className="section-title"><div><h2>显示器布局</h2><p>选择显示器以查看详细信息</p></div><span className="layout-hint"><Command size={13}/> 拖动排列 · 即将支持</span></div>
             <div className="display-stage">
               <div className="display-canvas">
-                {displays.map(d => <button key={d.id} onClick={() => setSelectedId(d.id)} className={selectedId === d.id ? "monitor-card chosen" : "monitor-card"} style={{ left: `${(d.x !== 0 ? d.x : index * 1920) / 6400 * 100}%`, top: d.y === 0 ? "10%" : "20%", width: `${d.width / 6400 * 100}%`, height: `${d.height / 1440 * 78}%` }}>
+                {displays.map((d, index) => <button key={d.id} onClick={() => setSelectedId(d.id)} className={selectedId === d.id ? "monitor-card chosen" : "monitor-card"} style={{ left: `${(d.x !== 0 ? d.x : index * 1920) / 6400 * 100}%`, top: d.y === 0 ? "10%" : "20%", width: `${d.width / 6400 * 100}%`, height: `${d.height / 1440 * 78}%` }}>
                   <div className="monitor-screen"><div className="screen-glow"/><Monitor size={30}/><strong>{d.id}</strong><span>{d.primary ? "主显示器" : d.kind}</span><small>{d.refresh}</small></div><div className="monitor-stand"/></button>)}
               </div>
               <div className="stage-footer"><span><i className="legend-dot primary-legend"/>主显示器</span><span><i className="legend-dot"/>扩展显示器</span><span className="stage-resolution">桌面工作区 · {displays.length} 台设备</span></div>
@@ -110,7 +128,7 @@ function App() {
               <div className="control-card"><div className="control-heading"><div><Sun size={17}/><strong>亮度</strong></div><span>{brightness}%</span></div><input aria-label="亮度" type="range" min="0" max="100" value={brightness} onChange={e => setBrightness(Number(e.target.value))}/><div className="range-labels"><span>0%</span><span>100%</span></div><p className="control-footnote">硬件亮度控制 · 等待设备接口接入</p></div>
               <div className="control-card"><div className="control-heading"><div><Aperture size={17}/><strong>画面模式</strong></div><span className="muted-inline">OSD / DDC-CI</span></div><div className="mode-pills">{[{name:"标准",icon:Sun},{name:"阅读",icon:BookOpen},{name:"电影",icon:Clapperboard},{name:"游戏",icon:Gamepad2}].map(m => <button key={m.name} onClick={() => setMode(m.name + "模式")} className={mode === m.name + "模式" ? "mode-pill active" : "mode-pill"}><m.icon size={14}/>{m.name}</button>)}</div><p className="control-footnote">当前选择：{mode} · 尚未发送硬件指令</p></div>
             </div>
-            <div className="action-row"><button className="secondary-action" disabled><Check size={15}/>{selected.primary ? "当前为主屏幕" : "设为主屏幕（开发中）"}</button><button className="danger-action" disabled><Power size={15}/>停用此显示器（开发中）</button><span>当前阶段已接入真实检测；显示器操作功能正在接入 Windows API。</span></div></> : <div className="empty-state">选择一个已检测到的显示器以查看详情。</div>}
+            <div className="action-row"><button className="secondary-action" disabled={selected.primary || settingPrimary} onClick={() => void makePrimary()}><Check size={15}/>{selected.primary ? "当前为主屏幕" : settingPrimary ? "正在设置…" : "设为主屏幕"}</button><button className="danger-action" disabled><Power size={15}/>停用此显示器（开发中）</button><span>{actionError || "设置主屏幕将调用 Windows 显示配置接口。"}</span></div></> : <div className="empty-state">选择一个已检测到的显示器以查看详情。</div>}
           </section>
 
           <section className="section-block lower-grid">
