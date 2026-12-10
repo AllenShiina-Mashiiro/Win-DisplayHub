@@ -286,7 +286,9 @@ function App() {
 
       <section className="main-panel">
         <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button theme-button" title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"} aria-label="切换主题" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新设备" onClick={() => void refreshDisplays()}><RefreshCw size={17}/></button></div></header>
-        <div className="content">\n          {activeNav === "场景预设" && <ScenePresets displays={displays}/>}\n          <div className="overview-content" style={{ display: activeNav === "场景预设" ? "none" : "block" }}>
+        <div className="content">
+          {activeNav === "场景预设" && <ScenePresets displays={displays}/>}
+          <div className="overview-content" style={{ display: activeNav === "场景预设" ? "none" : "block" }}>
           <div className="page-heading"><div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button" onClick={() => void refreshDisplays()} disabled={loading}><RefreshCw size={15}/>{loading ? "正在检测…" : "刷新设备"}</button></div>
           <div className="notice"><Zap size={16}/><span>{loadError ? `检测失败：${loadError}` : loading ? "正在读取 Windows 当前显示设备…" : `已从 Windows 检测到 ${displays.length} 台活动显示设备。显示信息以系统返回结果为准。`}</span></div>
 
@@ -330,6 +332,7 @@ function App() {
             <div className="capability-row"><div><AudioWaveform size={17}/><span>DDC/CI 硬件控制</span></div><span className="capability-state">{displayCapabilities === null ? "正在检测" : displayCapabilities.ddcCi ? `支持 · ${[displayCapabilities.brightness && "亮度", displayCapabilities.contrast && "对比度", displayCapabilities.colorTemperature && "色温"].filter(Boolean).join("、") || "基础控制"}` : "不支持或未开启"}</span></div>
           </section>
           <footer className="footer"><span>Display Hub · 版本 0.1.0</span><span>多显示器管理</span></footer>
+          </div>
         </div>
       </section>
     </main>
