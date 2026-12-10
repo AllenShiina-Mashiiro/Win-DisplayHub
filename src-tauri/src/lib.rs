@@ -66,8 +66,12 @@ fn get_displays() -> Result<Vec<DisplayInfo>, String> {
         let width = if has_mode { mode.dmPelsWidth } else { 0 };
         let height = if has_mode { mode.dmPelsHeight } else { 0 };
         let refresh_rate = if has_mode { mode.dmDisplayFrequency } else { 0 };
-        let x = 0;
-        let y = 0;
+        let (x, y) = if has_mode {
+            let position = unsafe { mode.Anonymous1.Anonymous2.dmPosition };
+            (position.x, position.y)
+        } else {
+            (0, 0)
+        };
 
         displays.push(DisplayInfo {
             id: displays.len() as u32 + 1,
