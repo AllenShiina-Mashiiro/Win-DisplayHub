@@ -276,3 +276,9 @@ body { font-size: 15px; }
 .scene-card-actions { display: flex; align-items: center; justify-content: space-between; }
 .scene-delete { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--danger); }
 .scene-delete:hover { background: var(--danger-soft); }
+
+.hdr-row > div { min-width: 0; flex: 1; }
+.hdr-row small { display: block; margin-top: 3px; color: var(--text-muted); font-size: 11px; overflow-wrap: anywhere; }
+.capability-action { padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 12px; }
+.capability-action:hover:not(:disabled) { background: var(--surface-hover); }
+.capability-action:disabled { opacity: .45; cursor: not-allowed; }
