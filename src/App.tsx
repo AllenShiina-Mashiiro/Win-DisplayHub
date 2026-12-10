@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   Activity, Aperture, ArrowDownToLine, AudioWaveform, BookOpen, Check,
   ChevronDown, CircleHelp, Clapperboard, Command, Gauge, Gamepad2,
@@ -11,12 +12,6 @@ type Display = {
   gpu: string; primary: boolean; x: number; y: number; width: number; height: number;
   kind: string;
 };
-
-const demoDisplays: Display[] = [
-  { id: 1, name: "显示器 1", model: "N156HMA-GA1", resolution: "待检测", refresh: "—", gpu: "待检测", primary: false, x: 0, y: 0, width: 1920, height: 1080, kind: "内置屏幕" },
-  { id: 2, name: "显示器 2", model: "P2510R2", resolution: "待检测", refresh: "—", gpu: "待检测", primary: true, x: 1920, y: 0, width: 2560, height: 1440, kind: "外接显示器" },
-  { id: 3, name: "显示器 3", model: "G3", resolution: "1920 × 1080", refresh: "220 Hz", gpu: "NVIDIA GeForce RTX 4060", primary: false, x: 4480, y: 0, width: 1920, height: 1080, kind: "外接显示器" }
-];
 
 const navItems = [
   { label: "显示器总览", icon: LayoutDashboard },
@@ -36,8 +31,26 @@ function GpuIcon() {
 
 function App() {
   const [activeNav, setActiveNav] = useState("显示器总览");
-  const [selectedId, setSelectedId] = useState(3);
-  const [displays] = useState(demoDisplays);
+  const [selectedId, setSelectedId] = useState(0);
+  const [displays, setDisplays] = useState<Display[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  const refreshDisplays = async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const result = await invoke<Display[]>("get_displays");
+      setDisplays(result);
+      setSelectedId(current => result.some(item => item.id === current) ? current : (result[0]?.id ?? 0));
+    } catch (error) {
+      setLoadError(String(error));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void refreshDisplays(); }, []);
   const [brightness, setBrightness] = useState(72);
   const [mode, setMode] = useState("标准模式");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -71,8 +84,8 @@ function App() {
       <section className="main-panel">
         <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button theme-button" title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"} aria-label="切换主题" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新"><RefreshCw size={17}/></button></div></header>
         <div className="content">
-          <div className="page-heading"><div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button"><RefreshCw size={15}/>刷新设备</button></div>
-          <div className="notice"><Zap size={16}/><span>当前为界面预览版本，硬件控制将在后续阶段接入。目前为界面预览：仅 G3 的 1920 × 1080 / 220 Hz 来自你提供的信息，其余参数等待本机检测。</span><button>了解详情</button></div>
+          <div className="page-heading"><div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button" onClick={() => void refreshDisplays()} disabled={loading}><RefreshCw size={15}/>{loading ? "正在检测…" : "刷新设备"}</button></div>
+          <div className="notice"><Zap size={16}/><span>{loadError ? `检测失败：${loadError}` : loading ? "正在读取 Windows 当前显示设备…" : `已从 Windows 检测到 ${displays.length} 台活动显示设备。显示信息以系统返回结果为准。`}</span></div>
 
           <section className="section-block">
             <div className="section-title"><div><h2>显示器布局</h2><p>选择显示器以查看详细信息</p></div><span className="layout-hint"><Command size={13}/> 拖动排列 · 即将支持</span></div>
@@ -81,13 +94,13 @@ function App() {
                 {displays.map(d => <button key={d.id} onClick={() => setSelectedId(d.id)} className={selectedId === d.id ? "monitor-card chosen" : "monitor-card"} style={{ left: `${d.x / 6400 * 100}%`, top: d.y === 0 ? "10%" : "20%", width: `${d.width / 6400 * 100}%`, height: `${d.height / 1440 * 78}%` }}>
                   <div className="monitor-screen"><div className="screen-glow"/><Monitor size={30}/><strong>{d.id}</strong><span>{d.primary ? "主显示器" : d.kind}</span><small>{d.refresh}</small></div><div className="monitor-stand"/></button>)}
               </div>
-              <div className="stage-footer"><span><i className="legend-dot primary-legend"/>主显示器</span><span><i className="legend-dot"/>扩展显示器</span><span className="stage-resolution">桌面工作区 · 3 台设备</span></div>
+              <div className="stage-footer"><span><i className="legend-dot primary-legend"/>主显示器</span><span><i className="legend-dot"/>扩展显示器</span><span className="stage-resolution">桌面工作区 · {displays.length} 台设备</span></div>
             </div>
           </section>
 
           <section className="section-block detail-section">
             <div className="section-title"><div><h2>设备详情</h2><p>显示器 {selected.id} · {selected.model}</p></div><button className="more-button"><MoreHorizontal size={19}/></button></div>
-            <div className="detail-grid">
+            {selected ? <><div className="detail-grid">
               <div className="detail-card identity-card"><div className="detail-icon"><Monitor size={21}/></div><div><span className="muted-label">设备型号</span><h3>{selected.model}</h3><span className="subtext">{selected.kind} · 已连接</span></div>{selected.primary && <span className="primary-pill"><Check size={12}/>主屏幕</span>}</div>
               <div className="detail-card"><span className="muted-label">分辨率</span><strong>{selected.resolution}</strong><span className="subtext">桌面模式</span></div>
               <div className="detail-card"><span className="muted-label">刷新率</span><strong className="accent-value">{selected.refresh}</strong><span className="subtext">活动信号模式</span></div>
@@ -97,7 +110,7 @@ function App() {
               <div className="control-card"><div className="control-heading"><div><Sun size={17}/><strong>亮度</strong></div><span>{brightness}%</span></div><input aria-label="亮度" type="range" min="0" max="100" value={brightness} onChange={e => setBrightness(Number(e.target.value))}/><div className="range-labels"><span>0%</span><span>100%</span></div><p className="control-footnote">硬件亮度控制 · 等待设备接口接入</p></div>
               <div className="control-card"><div className="control-heading"><div><Aperture size={17}/><strong>画面模式</strong></div><span className="muted-inline">OSD / DDC-CI</span></div><div className="mode-pills">{[{name:"标准",icon:Sun},{name:"阅读",icon:BookOpen},{name:"电影",icon:Clapperboard},{name:"游戏",icon:Gamepad2}].map(m => <button key={m.name} onClick={() => setMode(m.name + "模式")} className={mode === m.name + "模式" ? "mode-pill active" : "mode-pill"}><m.icon size={14}/>{m.name}</button>)}</div><p className="control-footnote">当前选择：{mode} · 尚未发送硬件指令</p></div>
             </div>
-            <div className="action-row"><button className="secondary-action" disabled={selected.primary}><Check size={15}/>{selected.primary ? "当前为主屏幕" : "设为主屏幕"}</button><button className="danger-action"><Power size={15}/>停用此显示器</button><span>操作前将进行确认，避免误关闭当前工作屏幕。</span></div>
+            <div className="action-row"><button className="secondary-action" disabled><Check size={15}/>{selected.primary ? "当前为主屏幕" : "设为主屏幕（开发中）"}</button><button className="danger-action" disabled><Power size={15}/>停用此显示器（开发中）</button><span>当前阶段已接入真实检测；显示器操作功能正在接入 Windows API。</span></div></> : <div className="empty-state">选择一个已检测到的显示器以查看详情。</div>}
           </section>
 
           <section className="section-block lower-grid">
