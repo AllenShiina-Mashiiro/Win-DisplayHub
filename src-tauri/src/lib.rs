@@ -1,5 +1,11 @@
 use serde::Serialize;
+use windows_sys::Win32::Devices::Display::{
+    DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
+    GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
+};
+use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::Graphics::Gdi::{
+    MonitorFromPoint, MONITOR_DEFAULTTONEAREST,
     EnumDisplayDevicesW, EnumDisplaySettingsW, DISPLAY_DEVICEW, DEVMODEW,
     ChangeDisplaySettingsExW, DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICE_PRIMARY_DEVICE,
     ENUM_CURRENT_SETTINGS, CDS_SET_PRIMARY, CDS_UPDATEREGISTRY,
@@ -119,10 +125,103 @@ fn set_primary_display(device_name: String) -> Result<(), String> {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrightnessInfo {
+    current: u32,
+    minimum: u32,
+    maximum: u32,
+}
+
+fn physical_monitors_for_device(device_name: &str) -> Result<Vec<PHYSICAL_MONITOR>, String> {
+    let device_name_wide: Vec<u16> = device_name.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut mode: DEVMODEW = unsafe { std::mem::zeroed() };
+    mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+    let has_mode = unsafe {
+        EnumDisplaySettingsW(device_name_wide.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode)
+    } != 0;
+    if !has_mode {
+        return Err("无法读取该显示器的桌面位置，无法定位硬件控制接口。".to_string());
+    }
+    let position = unsafe { mode.Anonymous1.Anonymous2.dmPosition };
+    let center = POINT {
+        x: position.x + (mode.dmPelsWidth / 2) as i32,
+        y: position.y + (mode.dmPelsHeight / 2) as i32,
+    };
+    let monitor = unsafe { MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST) };
+    if monitor.is_null() {
+        return Err("Windows 无法定位该显示器的物理设备。".to_string());
+    }
+
+    let mut count = 0u32;
+    if unsafe { GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, &mut count) } == 0 || count == 0 {
+        return Err("该显示器没有提供 DDC/CI 物理控制接口，或接口当前不可用。".to_string());
+    }
+    let mut physical: Vec<PHYSICAL_MONITOR> = (0..count)
+        .map(|_| unsafe { std::mem::zeroed() })
+        .collect();
+    if unsafe { GetPhysicalMonitorsFromHMONITOR(monitor, count, physical.as_mut_ptr()) } == 0 {
+        return Err("读取物理显示器句柄失败，请检查显示器的 DDC/CI 设置。".to_string());
+    }
+    Ok(physical)
+}
+
+#[tauri::command]
+fn get_display_brightness(device_name: String) -> Result<BrightnessInfo, String> {
+    let mut physical = physical_monitors_for_device(&device_name)?;
+    let mut minimum = 0u32;
+    let mut current = 0u32;
+    let mut maximum = 0u32;
+    let success = unsafe {
+        GetMonitorBrightness(
+            physical[0].hPhysicalMonitor,
+            &mut minimum,
+            &mut current,
+            &mut maximum,
+        )
+    } != 0;
+    unsafe { DestroyPhysicalMonitors(physical.len() as u32, physical.as_ptr()); }
+    if !success {
+        return Err("显示器未响应亮度读取请求。请确认 OSD 菜单已开启 DDC/CI。".to_string());
+    }
+    Ok(BrightnessInfo { current, minimum, maximum })
+}
+
+#[tauri::command]
+fn set_display_brightness(device_name: String, percent: u32) -> Result<(), String> {
+    if percent > 100 {
+        return Err("亮度值必须在 0 到 100 之间。".to_string());
+    }
+    let mut physical = physical_monitors_for_device(&device_name)?;
+    let mut minimum = 0u32;
+    let mut current = 0u32;
+    let mut maximum = 0u32;
+    let readable = unsafe {
+        GetMonitorBrightness(
+            physical[0].hPhysicalMonitor,
+            &mut minimum,
+            &mut current,
+            &mut maximum,
+        )
+    } != 0;
+    if !readable || maximum <= minimum {
+        unsafe { DestroyPhysicalMonitors(physical.len() as u32, physical.as_ptr()); }
+        return Err("显示器不支持标准 DDC/CI 亮度控制，或未开启该功能。".to_string());
+    }
+    let target = minimum + ((maximum - minimum) * percent / 100);
+    let success = unsafe { SetMonitorBrightness(physical[0].hPhysicalMonitor, target) } != 0;
+    unsafe { DestroyPhysicalMonitors(physical.len() as u32, physical.as_ptr()); }
+    if success {
+        Ok(())
+    } else {
+        Err("显示器拒绝了亮度设置请求。请检查 OSD 中的 DDC/CI 开关。".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display])
+        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness])
         .run(tauri::generate_context!())
         .expect("error while running Display Hub");
 }
