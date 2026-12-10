@@ -3,6 +3,12 @@ use windows_sys::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetMonitorCapabilities,
     GetNumberOfPhysicalMonitorsFromHMONITOR,
     GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
+    DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
+    DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO,
+    DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+    DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_MODE_INFO,
+    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+    DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE, QDC_ONLY_ACTIVE_PATHS,
 };
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::Graphics::Gdi::{
@@ -124,6 +130,100 @@ fn set_primary_display(device_name: String) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("Windows 设置主显示器失败，返回代码：{result}"))
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HdrInfo {
+    supported: bool,
+    enabled: bool,
+    bits_per_color_channel: u32,
+}
+
+fn display_target_for_source(device_name: &str) -> Result<(windows_sys::Win32::Foundation::LUID, u32), String> {
+    let mut path_count = 0u32;
+    let mut mode_count = 0u32;
+    let size_result = unsafe { GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count) };
+    if size_result != 0 || path_count == 0 {
+        return Err("Windows 无法读取当前显示拓扑。".to_string());
+    }
+    let mut paths: Vec<DISPLAYCONFIG_PATH_INFO> = (0..path_count).map(|_| unsafe { std::mem::zeroed() }).collect();
+    let mut modes: Vec<DISPLAYCONFIG_MODE_INFO> = (0..mode_count).map(|_| unsafe { std::mem::zeroed() }).collect();
+    let query_result = unsafe {
+        QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut path_count,
+            paths.as_mut_ptr(),
+            &mut mode_count,
+            modes.as_mut_ptr(),
+            std::ptr::null_mut(),
+        )
+    };
+    if query_result != 0 {
+        return Err(format!("读取 Windows 显示拓扑失败，返回代码：{query_result}"));
+    }
+
+    for path in paths.iter().take(path_count as usize) {
+        let mut source: DISPLAYCONFIG_SOURCE_DEVICE_NAME = unsafe { std::mem::zeroed() };
+        source.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+            r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+            size: std::mem::size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+            adapterId: path.sourceInfo.adapterId,
+            id: path.sourceInfo.id,
+        };
+        let result = unsafe {
+            DisplayConfigGetDeviceInfo(&mut source.header as *mut DISPLAYCONFIG_DEVICE_INFO_HEADER)
+        };
+        if result == 0 && wide_to_string(&source.viewGdiDeviceName) == device_name {
+            return Ok((path.targetInfo.adapterId, path.targetInfo.id));
+        }
+    }
+    Err("无法将该显示器映射到 Windows HDR 设备路径。".to_string())
+}
+
+#[tauri::command]
+fn get_display_hdr(device_name: String) -> Result<HdrInfo, String> {
+    let (adapter_id, target_id) = display_target_for_source(&device_name)?;
+    let mut info: DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO = unsafe { std::mem::zeroed() };
+    info.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+        r#type: DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+        size: std::mem::size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>() as u32,
+        adapterId: adapter_id,
+        id: target_id,
+    };
+    let result = unsafe {
+        DisplayConfigGetDeviceInfo(&mut info.header as *mut DISPLAYCONFIG_DEVICE_INFO_HEADER)
+    };
+    if result != 0 {
+        return Err(format!("读取 HDR 能力失败，Windows 返回代码：{result}"));
+    }
+    let flags = unsafe { info.Anonymous.value };
+    Ok(HdrInfo {
+        supported: flags & 1 != 0,
+        enabled: flags & 2 != 0,
+        bits_per_color_channel: info.bitsPerColorChannel,
+    })
+}
+
+#[tauri::command]
+fn set_display_hdr(device_name: String, enabled: bool) -> Result<(), String> {
+    let (adapter_id, target_id) = display_target_for_source(&device_name)?;
+    let mut state: DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE = unsafe { std::mem::zeroed() };
+    state.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+        r#type: DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE,
+        size: std::mem::size_of::<DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE>() as u32,
+        adapterId: adapter_id,
+        id: target_id,
+    };
+    unsafe { state.Anonymous.value = if enabled { 1 } else { 0 }; }
+    let result = unsafe {
+        DisplayConfigSetDeviceInfo(&state.header as *const DISPLAYCONFIG_DEVICE_INFO_HEADER)
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(format!("设置 HDR 失败，Windows 返回代码：{result}"))
     }
 }
 
@@ -364,7 +464,7 @@ fn set_display_brightness(device_name: String, percent: u32) -> Result<(), Strin
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness, get_display_modes, set_display_mode, get_display_capabilities])
+        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness, get_display_modes, set_display_mode, get_display_capabilities, get_display_hdr, set_display_hdr])
         .run(tauri::generate_context!())
         .expect("error while running Display Hub");
 }
