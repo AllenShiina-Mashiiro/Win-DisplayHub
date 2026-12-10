@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity, Aperture, ArrowDownToLine, AudioWaveform, BookOpen, Check,
   ChevronDown, CircleHelp, Clapperboard, Command, Gauge, Gamepad2,
@@ -40,7 +40,21 @@ function App() {
   const [displays] = useState(demoDisplays);
   const [brightness, setBrightness] = useState(72);
   const [mode, setMode] = useState("标准模式");
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try {
+      return localStorage.getItem("display-hub-theme") === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("display-hub-theme", theme);
+    } catch {
+      // Theme still works for this session when storage is unavailable.
+    }
+  }, [theme]);
   const selected = displays.find(d => d.id === selectedId) ?? displays[0];
 
   return (
