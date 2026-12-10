@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 type DisplayMode = { width: number; height: number; refresh: number; current: boolean };
+type DisplayCapabilities = { ddcCi: boolean; brightness: boolean; contrast: boolean; colorTemperature: boolean };
 
 type Display = {
   id: number; name: string; model: string; resolution: string; refresh: string;
@@ -116,6 +117,15 @@ function App() {
     }
   };
 
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
+    invoke<DisplayCapabilities>("get_display_capabilities", { deviceName: selected.name })
+      .then(value => { if (!cancelled) setDisplayCapabilities(value); })
+      .catch(() => { if (!cancelled) setDisplayCapabilities({ ddcCi: false, brightness: false, contrast: false, colorTemperature: false }); });
+    return () => { cancelled = true; };
+  }, [selectedId, displays]);
+
   const applyBrightness = async () => {
     if (!selected || !brightnessSupported || applyingBrightness) return;
     setApplyingBrightness(true);
@@ -153,6 +163,7 @@ function App() {
   const [selectedModeKey, setSelectedModeKey] = useState("");
   const [modeMessage, setModeMessage] = useState("正在读取可用显示模式…");
   const [applyingMode, setApplyingMode] = useState(false);
+  const [displayCapabilities, setDisplayCapabilities] = useState<DisplayCapabilities | null>(null);
   const [mode, setMode] = useState("标准模式");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
@@ -234,7 +245,7 @@ function App() {
             <div className="section-title"><div><h2>显示能力</h2><p>当前设备支持的显示特性</p></div></div>
             <div className="capability-row"><div><Activity size={17}/><span>HDR 高动态范围</span></div><span className="capability-state">等待检测</span></div>
             <div className="capability-row"><div><Gauge size={17}/><span>可变刷新率 VRR</span></div><span className="capability-state">等待检测</span></div>
-            <div className="capability-row"><div><AudioWaveform size={17}/><span>DDC/CI 硬件控制</span></div><span className="capability-state">等待检测</span></div>
+            <div className="capability-row"><div><AudioWaveform size={17}/><span>DDC/CI 硬件控制</span></div><span className="capability-state">{displayCapabilities === null ? "正在检测" : displayCapabilities.ddcCi ? `支持 · ${[displayCapabilities.brightness && "亮度", displayCapabilities.contrast && "对比度", displayCapabilities.colorTemperature && "色温"].filter(Boolean).join("、") || "基础控制"}` : "不支持或未开启"}</span></div>
           </section>
           <footer className="footer"><span>Display Hub · 版本 0.1.0</span><span>多显示器管理</span></footer>
         </div>
