@@ -1,6 +1,7 @@
 use serde::Serialize;
 use windows_sys::Win32::Devices::Display::{
-    DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
+    DestroyPhysicalMonitors, GetMonitorBrightness, GetMonitorCapabilities,
+    GetNumberOfPhysicalMonitorsFromHMONITOR,
     GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
 };
 use windows_sys::Win32::Foundation::POINT;
@@ -124,6 +125,44 @@ fn set_primary_display(device_name: String) -> Result<(), String> {
     } else {
         Err(format!("Windows 设置主显示器失败，返回代码：{result}"))
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DisplayCapabilities {
+    ddc_ci: bool,
+    brightness: bool,
+    contrast: bool,
+    color_temperature: bool,
+}
+
+#[tauri::command]
+fn get_display_capabilities(device_name: String) -> Result<DisplayCapabilities, String> {
+    let physical = physical_monitors_for_device(&device_name)?;
+    let mut monitor_caps = 0u32;
+    let mut color_temps = 0u32;
+    let success = unsafe {
+        GetMonitorCapabilities(
+            physical[0].hPhysicalMonitor,
+            &mut monitor_caps,
+            &mut color_temps,
+        )
+    } != 0;
+    unsafe { DestroyPhysicalMonitors(physical.len() as u32, physical.as_ptr()); }
+    if !success {
+        return Ok(DisplayCapabilities {
+            ddc_ci: false,
+            brightness: false,
+            contrast: false,
+            color_temperature: false,
+        });
+    }
+    Ok(DisplayCapabilities {
+        ddc_ci: monitor_caps != 0,
+        brightness: monitor_caps & 2 != 0,
+        contrast: monitor_caps & 4 != 0,
+        color_temperature: monitor_caps & 8 != 0 && color_temps != 0,
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -325,7 +364,7 @@ fn set_display_brightness(device_name: String, percent: u32) -> Result<(), Strin
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness, get_display_modes, set_display_mode])
+        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness, get_display_modes, set_display_mode, get_display_capabilities])
         .run(tauri::generate_context!())
         .expect("error while running Display Hub");
 }
