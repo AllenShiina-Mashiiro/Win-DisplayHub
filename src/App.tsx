@@ -9,6 +9,7 @@ import {
 
 type DisplayMode = { width: number; height: number; refresh: number; current: boolean };
 type DisplayCapabilities = { ddcCi: boolean; brightness: boolean; contrast: boolean; colorTemperature: boolean };
+type HdrInfo = { supported: boolean; enabled: boolean; bitsPerColorChannel: number };
 
 type Display = {
   id: number; name: string; model: string; resolution: string; refresh: string;
@@ -208,6 +209,36 @@ function App() {
     return () => { cancelled = true; };
   }, [selectedId, displays]);
 
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
+    setHdrInfo(null);
+    setHdrMessage("正在检测 HDR…");
+    invoke<HdrInfo>("get_display_hdr", { deviceName: selected.name })
+      .then(info => {
+        if (cancelled) return;
+        setHdrInfo(info);
+        setHdrMessage(info.supported ? (info.bitsPerColorChannel + " 位色深") : "当前显示器或连接链路不支持 HDR");
+      })
+      .catch(error => { if (!cancelled) setHdrMessage(String(error)); });
+    return () => { cancelled = true; };
+  }, [selectedId, displays]);
+
+  const toggleHdr = async () => {
+    if (!selected || !hdrInfo?.supported || settingHdr) return;
+    setSettingHdr(true);
+    try {
+      await invoke("set_display_hdr", { deviceName: selected.name, enabled: !hdrInfo.enabled });
+      const updated = await invoke<HdrInfo>("get_display_hdr", { deviceName: selected.name });
+      setHdrInfo(updated);
+      setHdrMessage(updated.enabled ? "HDR 已开启" : "HDR 已关闭");
+    } catch (error) {
+      setHdrMessage(String(error));
+    } finally {
+      setSettingHdr(false);
+    }
+  };
+
   const applyBrightness = async () => {
     if (!selected || !brightnessSupported || applyingBrightness) return;
     setApplyingBrightness(true);
@@ -246,6 +277,9 @@ function App() {
   const [modeMessage, setModeMessage] = useState("正在读取可用显示模式…");
   const [applyingMode, setApplyingMode] = useState(false);
   const [displayCapabilities, setDisplayCapabilities] = useState<DisplayCapabilities | null>(null);
+  const [hdrInfo, setHdrInfo] = useState<HdrInfo | null>(null);
+  const [hdrMessage, setHdrMessage] = useState("正在检测 HDR…");
+  const [settingHdr, setSettingHdr] = useState(false);
   const [mode, setMode] = useState("标准模式");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
@@ -327,7 +361,7 @@ function App() {
 
           <section className="section-block lower-grid">
             <div className="section-title"><div><h2>显示能力</h2><p>当前设备支持的显示特性</p></div></div>
-            <div className="capability-row"><div><Activity size={17}/><span>HDR 高动态范围</span></div><span className="capability-state">等待检测</span></div>
+            <div className="capability-row hdr-row"><div><Activity size={17}/><span>HDR 高动态范围</span><small>{hdrMessage}</small></div><span className="capability-state">{hdrInfo?.supported ? (hdrInfo.enabled ? "已开启" : "已关闭") : "不支持 / 未知"}</span><button className="capability-action" disabled={!hdrInfo?.supported || settingHdr} onClick={() => void toggleHdr()}>{settingHdr ? "设置中…" : hdrInfo?.enabled ? "关闭 HDR" : "开启 HDR"}</button></div>
             <div className="capability-row"><div><Gauge size={17}/><span>可变刷新率 VRR</span></div><span className="capability-state">等待检测</span></div>
             <div className="capability-row"><div><AudioWaveform size={17}/><span>DDC/CI 硬件控制</span></div><span className="capability-state">{displayCapabilities === null ? "正在检测" : displayCapabilities.ddcCi ? `支持 · ${[displayCapabilities.brightness && "亮度", displayCapabilities.contrast && "对比度", displayCapabilities.colorTemperature && "色温"].filter(Boolean).join("、") || "基础控制"}` : "不支持或未开启"}</span></div>
           </section>
