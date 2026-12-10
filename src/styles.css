@@ -194,3 +194,56 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .gpu-value {
   gap: 7px;
 }
+
+/* 可读性调整：整体字号按 Windows 设置页面的阅读尺度 */
+body { font-size: 15px; }
+.sidebar { width: 248px; flex-basis: 248px; padding-top: 24px; }
+.brand { font-size: 18px; gap: 10px; }
+.brand-mark { width: 32px; height: 32px; }
+.version { font-size: 11px; }
+.side-caption { font-size: 12px; letter-spacing: 0; padding-bottom: 10px; }
+.nav-item { font-size: 15px; padding: 11px 12px; gap: 12px; }
+.device-link { font-size: 14px; padding: 10px 12px; }
+.mini-primary { font-size: 11px; }
+.status-line { font-size: 13px; }
+.profile strong { font-size: 14px; }
+.profile small { font-size: 12px; }
+.topbar { height: 56px; }
+.breadcrumb { font-size: 14px; }
+.connection { font-size: 13px; }
+.content { max-width: 1320px; padding: 32px 36px 22px; }
+.page-heading h1 { font-size: 29px; letter-spacing: 0; }
+.page-heading p, .section-title p { font-size: 14px; line-height: 1.5; }
+.refresh-button { font-size: 14px; padding: 9px 14px; }
+.notice { font-size: 13px; line-height: 1.6; padding: 12px 14px; }
+.notice button { font-size: 13px; }
+.section-title h2 { font-size: 18px; }
+.layout-hint { font-size: 13px; }
+.display-stage { padding: 20px 22px 13px; }
+.display-canvas { height: 210px; }
+.monitor-screen strong { font-size: 17px; }
+.monitor-screen span, .monitor-screen small { font-size: 12px; }
+.stage-footer { font-size: 12px; padding-top: 12px; }
+.detail-card { min-height: 94px; padding: 14px; }
+.muted-label { font-size: 12px; }
+.detail-card strong { font-size: 16px; }
+.identity-card h3 { font-size: 15px; }
+.subtext { font-size: 12px; }
+.primary-pill { font-size: 11px; padding: 4px 6px; }
+.gpu-value { font-size: 13px !important; }
+.control-card { padding: 16px; }
+.control-heading strong { font-size: 15px; }
+.control-heading > span { font-size: 14px; }
+.control-heading .muted-inline { font-size: 12px; }
+.range-labels { font-size: 12px; }
+.control-footnote { font-size: 12px; line-height: 1.5; }
+.mode-pill { font-size: 13px; padding: 8px 11px; }
+.action-row button { font-size: 13px; padding: 9px 12px; }
+.action-row > span { font-size: 12px; }
+.capability-row { font-size: 14px; padding: 11px 0; }
+.capability-state { font-size: 12px; }
+.footer { font-size: 12px; }
+@media (max-width: 1100px) {
+  .sidebar { width: 220px; flex-basis: 220px; }
+  .content { padding: 26px 24px; }
+}
