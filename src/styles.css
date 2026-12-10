@@ -182,3 +182,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   .control-grid { grid-template-columns: 1fr; }
   .display-canvas { height: 165px; }
 }
+
+
+/* 图形处理器图标：独立显卡外形 */
+.gpu-icon {
+  display: inline-block;
+  flex: 0 0 19px;
+  color: currentColor;
+  vertical-align: -4px;
+}
+.gpu-value {
+  gap: 7px;
+}
