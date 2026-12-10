@@ -76,13 +76,13 @@ function App() {
         <div className="brand"><div className="brand-mark"><Monitor size={19}/></div><span>Display<span className="brand-light">Hub</span></span><span className="version">0.1</span></div>
         <div className="side-caption">工作区</div>
         <nav>{navItems.map(item => <button key={item.label} className={activeNav === item.label ? "nav-item active" : "nav-item"} onClick={() => setActiveNav(item.label)}><item.icon size={17}/>{item.label}{item.label === "显示器总览" && <span className="nav-dot"/>}</button>)}</nav>
-        <div className="side-caption device-caption">已连接的显示器 <span>03</span></div>
-        <div className="device-list">{displays.map(d => <button key={d.id} className={selectedId === d.id ? "device-link selected" : "device-link"} onClick={() => setSelectedId(d.id)}><span className="device-indicator"/><span>{d.model}</span>{d.primary && <span className="mini-primary">主</span>}</button>)}</div>
+        <div className="side-caption device-caption">已连接的显示器 <span>{displays.length.toString().padStart(2, "0")}</span></div>
+        <div className="device-list">{displays.length === 0 ? <div className="empty-state">{loading ? "正在检测显示器…" : "未检测到活动显示器"}</div> : displays.map(d => <button key={d.id} className={selectedId === d.id ? "device-link selected" : "device-link"} onClick={() => setSelectedId(d.id)}><span className="device-indicator"/><span>{d.model}</span>{d.primary && <span className="mini-primary">主</span>}</button>)}</div>
         <div className="sidebar-bottom"><div className="status-line"><span className="online-dot"/>系统运行正常</div><button className="nav-item"><Settings2 size={17}/>应用设置</button><div className="profile"><div className="avatar">A</div><div><strong>Display Hub</strong><small>Windows 控制中心</small></div><MoreHorizontal size={18}/></div></div>
       </aside>
 
       <section className="main-panel">
-        <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button theme-button" title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"} aria-label="切换主题" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新"><RefreshCw size={17}/></button></div></header>
+        <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button theme-button" title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"} aria-label="切换主题" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新设备" onClick={() => void refreshDisplays()}><RefreshCw size={17}/></button></div></header>
         <div className="content">
           <div className="page-heading"><div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button" onClick={() => void refreshDisplays()} disabled={loading}><RefreshCw size={15}/>{loading ? "正在检测…" : "刷新设备"}</button></div>
           <div className="notice"><Zap size={16}/><span>{loadError ? `检测失败：${loadError}` : loading ? "正在读取 Windows 当前显示设备…" : `已从 Windows 检测到 ${displays.length} 台活动显示设备。显示信息以系统返回结果为准。`}</span></div>
@@ -99,7 +99,7 @@ function App() {
           </section>
 
           <section className="section-block detail-section">
-            <div className="section-title"><div><h2>设备详情</h2><p>显示器 {selected.id} · {selected.model}</p></div><button className="more-button"><MoreHorizontal size={19}/></button></div>
+            <div className="section-title"><div><h2>设备详情</h2><p>{selected ? `显示器 ${selected.id} · ${selected.model}` : "尚无可用设备"}</p></div><button className="more-button"><MoreHorizontal size={19}/></button></div>
             {selected ? <><div className="detail-grid">
               <div className="detail-card identity-card"><div className="detail-icon"><Monitor size={21}/></div><div><span className="muted-label">设备型号</span><h3>{selected.model}</h3><span className="subtext">{selected.kind} · 已连接</span></div>{selected.primary && <span className="primary-pill"><Check size={12}/>主屏幕</span>}</div>
               <div className="detail-card"><span className="muted-label">分辨率</span><strong>{selected.resolution}</strong><span className="subtext">桌面模式</span></div>
