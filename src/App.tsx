@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Activity, Aperture, ArrowDownToLine, AudioWaveform, BookOpen, Check,
-  ChevronDown, CircleHelp, Clapperboard, Command, Cpu, Gauge, Gamepad2,
+  ChevronDown, CircleHelp, Clapperboard, Command, Gauge, Gamepad2,
   LayoutDashboard, Monitor, Moon, MoreHorizontal, Power, RefreshCw,
   Settings2, SlidersHorizontal, Sun, Zap
 } from "lucide-react";
@@ -24,6 +24,16 @@ const navItems = [
   { label: "场景预设", icon: Aperture }
 ];
 
+function GpuIcon() {
+  return (
+    <svg className="gpu-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="5" width="15" height="12" rx="1.8" stroke="currentColor" strokeWidth="1.6"/>
+      <rect x="7" y="8" width="7" height="6" rx="1" stroke="currentColor" strokeWidth="1.4"/>
+      <path d="M18 9h2v5h-2M6 17v2m4-2v2m4-2v2M3 8H1m2 4H1m17 5h2v-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
 function App() {
   const [activeNav, setActiveNav] = useState("显示器总览");
   const [selectedId, setSelectedId] = useState(3);
@@ -37,9 +47,9 @@ function App() {
     <main className="app-shell" data-theme={theme}>
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Monitor size={19}/></div><span>Display<span className="brand-light">Hub</span></span><span className="version">0.1</span></div>
-        <div className="side-caption">WORKSPACE</div>
+        <div className="side-caption">工作区</div>
         <nav>{navItems.map(item => <button key={item.label} className={activeNav === item.label ? "nav-item active" : "nav-item"} onClick={() => setActiveNav(item.label)}><item.icon size={17}/>{item.label}{item.label === "显示器总览" && <span className="nav-dot"/>}</button>)}</nav>
-        <div className="side-caption device-caption">CONNECTED DISPLAYS <span>03</span></div>
+        <div className="side-caption device-caption">已连接的显示器 <span>03</span></div>
         <div className="device-list">{displays.map(d => <button key={d.id} className={selectedId === d.id ? "device-link selected" : "device-link"} onClick={() => setSelectedId(d.id)}><span className="device-indicator"/><span>{d.model}</span>{d.primary && <span className="mini-primary">主</span>}</button>)}</div>
         <div className="sidebar-bottom"><div className="status-line"><span className="online-dot"/>系统运行正常</div><button className="nav-item"><Settings2 size={17}/>应用设置</button><div className="profile"><div className="avatar">A</div><div><strong>Display Hub</strong><small>Windows 控制中心</small></div><MoreHorizontal size={18}/></div></div>
       </aside>
@@ -47,7 +57,7 @@ function App() {
       <section className="main-panel">
         <header className="topbar"><div className="breadcrumb">工作台 <span>/</span> {activeNav}</div><div className="top-actions"><span className="connection"><span className="online-dot"/>本地设备</span><button className="icon-button theme-button" title={theme === "light" ? "切换到深色模式" : "切换到浅色模式"} aria-label="切换主题" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button><button className="icon-button" title="帮助"><CircleHelp size={18}/></button><button className="icon-button" title="刷新"><RefreshCw size={17}/></button></div></header>
         <div className="content">
-          <div className="page-heading"><div><div className="eyebrow">DISPLAY MANAGEMENT</div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button"><RefreshCw size={15}/>刷新设备</button></div>
+          <div className="page-heading"><div><h1>显示器总览</h1><p>管理你的显示设备、画面参数与显示场景。</p></div><button className="refresh-button"><RefreshCw size={15}/>刷新设备</button></div>
           <div className="notice"><Zap size={16}/><span>当前为界面预览版本，硬件控制将在后续阶段接入。目前为界面预览：仅 G3 的 1920 × 1080 / 220 Hz 来自你提供的信息，其余参数等待本机检测。</span><button>了解详情</button></div>
 
           <section className="section-block">
@@ -64,10 +74,10 @@ function App() {
           <section className="section-block detail-section">
             <div className="section-title"><div><h2>设备详情</h2><p>显示器 {selected.id} · {selected.model}</p></div><button className="more-button"><MoreHorizontal size={19}/></button></div>
             <div className="detail-grid">
-              <div className="detail-card identity-card"><div className="detail-icon"><Monitor size={21}/></div><div><span className="muted-label">DEVICE MODEL</span><h3>{selected.model}</h3><span className="subtext">{selected.kind} · 已连接</span></div>{selected.primary && <span className="primary-pill"><Check size={12}/>主屏幕</span>}</div>
+              <div className="detail-card identity-card"><div className="detail-icon"><Monitor size={21}/></div><div><span className="muted-label">设备型号</span><h3>{selected.model}</h3><span className="subtext">{selected.kind} · 已连接</span></div>{selected.primary && <span className="primary-pill"><Check size={12}/>主屏幕</span>}</div>
               <div className="detail-card"><span className="muted-label">分辨率</span><strong>{selected.resolution}</strong><span className="subtext">桌面模式</span></div>
               <div className="detail-card"><span className="muted-label">刷新率</span><strong className="accent-value">{selected.refresh}</strong><span className="subtext">活动信号模式</span></div>
-              <div className="detail-card"><span className="muted-label">显卡适配器</span><strong className="gpu-value"><Cpu size={15}/>{selected.gpu}</strong><span className="subtext">图形输出设备</span></div>
+              <div className="detail-card"><span className="muted-label">显卡适配器</span><strong className="gpu-value"><GpuIcon />{selected.gpu}</strong><span className="subtext">图形输出设备</span></div>
             </div>
             <div className="control-grid">
               <div className="control-card"><div className="control-heading"><div><Sun size={17}/><strong>亮度</strong></div><span>{brightness}%</span></div><input aria-label="亮度" type="range" min="0" max="100" value={brightness} onChange={e => setBrightness(Number(e.target.value))}/><div className="range-labels"><span>0%</span><span>100%</span></div><p className="control-footnote">硬件亮度控制 · 等待设备接口接入</p></div>
@@ -82,7 +92,7 @@ function App() {
             <div className="capability-row"><div><Gauge size={17}/><span>可变刷新率 VRR</span></div><span className="capability-state">等待检测</span></div>
             <div className="capability-row"><div><AudioWaveform size={17}/><span>DDC/CI 硬件控制</span></div><span className="capability-state">等待检测</span></div>
           </section>
-          <footer className="footer"><span>DISPLAY HUB <b>·</b> BUILD 0.1.0</span><span>为多显示器工作流而设计</span></footer>
+          <footer className="footer"><span>Display Hub · 版本 0.1.0</span><span>多显示器管理</span></footer>
         </div>
       </section>
     </main>
