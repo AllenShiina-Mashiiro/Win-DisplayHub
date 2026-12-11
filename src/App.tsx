@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  Activity, Aperture, ArrowDownToLine, AudioWaveform, BookOpen, Check,
-  ChevronDown, CircleHelp, Clapperboard, Command, Gauge, Gamepad2,
+  Activity, Aperture, ArrowDownToLine, AudioWaveform, Check,
+  ChevronDown, CircleHelp, Command, Gauge,
   LayoutDashboard, Monitor, Moon, MoreHorizontal, Power, RefreshCw,
   Settings2, SlidersHorizontal, Sun, Zap, Trash2, Play, Save
 } from "lucide-react";
@@ -173,6 +173,27 @@ function App() {
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
+    setContrastSupported(false);
+    setContrastMessage("正在检测硬件对比度接口…");
+    invoke<{ current: number; minimum: number; maximum: number }>("get_display_contrast", { deviceName: selected.name })
+      .then(info => {
+        if (cancelled) return;
+        const span = Math.max(info.maximum - info.minimum, 1);
+        setContrast(Math.round((info.current - info.minimum) * 100 / span));
+        setContrastSupported(true);
+        setContrastMessage("已连接显示器硬件对比度控制");
+      })
+      .catch(error => {
+        if (cancelled) return;
+        setContrastSupported(false);
+        setContrastMessage(String(error));
+      });
+    return () => { cancelled = true; };
+  }, [selectedId, displays]);
+
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
     setDisplayModes([]);
     setModeMessage("正在读取可用显示模式…");
     invoke<DisplayMode[]>("get_display_modes", { deviceName: selected.name })
@@ -310,6 +331,19 @@ function App() {
     }
   };
 
+  const applyContrast = async () => {
+    if (!selected || !contrastSupported || applyingContrast) return;
+    setApplyingContrast(true);
+    try {
+      await invoke("set_display_contrast", { deviceName: selected.name, percent: contrast });
+      setContrastMessage("对比度已应用到显示器");
+    } catch (error) {
+      setContrastMessage(String(error));
+    } finally {
+      setApplyingContrast(false);
+    }
+  };
+
   const makePrimary = async () => {
     if (!selected || selected.primary || settingPrimary) return;
     const confirmed = window.confirm(`确定将「${selected.model}」设为主显示器吗？Windows 可能会调整桌面排列。`);
@@ -330,6 +364,10 @@ function App() {
   const [brightnessSupported, setBrightnessSupported] = useState(false);
   const [brightnessMessage, setBrightnessMessage] = useState("正在检测硬件亮度接口…");
   const [applyingBrightness, setApplyingBrightness] = useState(false);
+  const [contrast, setContrast] = useState(50);
+  const [contrastSupported, setContrastSupported] = useState(false);
+  const [contrastMessage, setContrastMessage] = useState("正在检测硬件对比度接口…");
+  const [applyingContrast, setApplyingContrast] = useState(false);
   const [displayModes, setDisplayModes] = useState<DisplayMode[]>([]);
   const [selectedModeKey, setSelectedModeKey] = useState("");
   const [modeMessage, setModeMessage] = useState("正在读取可用显示模式…");
@@ -340,7 +378,6 @@ function App() {
   const [hdrInfo, setHdrInfo] = useState<HdrInfo | null>(null);
   const [hdrMessage, setHdrMessage] = useState("正在检测 HDR…");
   const [settingHdr, setSettingHdr] = useState(false);
-  const [mode, setMode] = useState("标准模式");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
       return localStorage.getItem("display-hub-theme") === "dark" ? "dark" : "light";
@@ -438,7 +475,7 @@ function App() {
             </div>
             <div className="control-grid">
               <div className="control-card"><div className="control-heading"><div><Sun size={17}/><strong>亮度</strong></div><span>{brightness}%</span></div><input aria-label="亮度" type="range" min={brightnessRange.min} max={brightnessRange.max} value={brightness} disabled={!brightnessSupported} onChange={e => setBrightness(Number(e.target.value))}/><div className="range-labels"><span>0%</span><span>100%</span></div><div className="brightness-actions"><p className="control-footnote">{brightnessMessage}</p><button className="apply-button" disabled={!brightnessSupported || applyingBrightness} onClick={() => void applyBrightness()}>{applyingBrightness ? "正在应用…" : "应用亮度"}</button></div></div>
-              <div className="control-card"><div className="control-heading"><div><Aperture size={17}/><strong>画面模式</strong></div><span className="muted-inline">OSD / DDC-CI</span></div><div className="mode-pills">{[{name:"标准",icon:Sun},{name:"阅读",icon:BookOpen},{name:"电影",icon:Clapperboard},{name:"游戏",icon:Gamepad2}].map(m => <button key={m.name} onClick={() => setMode(m.name + "模式")} className={mode === m.name + "模式" ? "mode-pill active" : "mode-pill"}><m.icon size={14}/>{m.name}</button>)}</div><p className="control-footnote">当前选择：{mode} · 尚未发送硬件指令</p></div>
+              <div className="control-card"><div className="control-heading"><div><Aperture size={17}/><strong>对比度</strong></div><span>{contrast}%</span></div><input aria-label="对比度" type="range" min="0" max="100" value={contrast} disabled={!contrastSupported} onChange={e => setContrast(Number(e.target.value))}/><div className="range-labels"><span>0%</span><span>100%</span></div><div className="brightness-actions"><p className="control-footnote">{contrastMessage}</p><button className="apply-button" disabled={!contrastSupported || applyingContrast} onClick={() => void applyContrast()}>{applyingContrast ? "正在应用…" : "应用对比度"}</button></div></div>
             </div>
             <div className="mode-settings">
               <div><strong>分辨率与刷新率</strong><p>{modeMessage}</p></div>
