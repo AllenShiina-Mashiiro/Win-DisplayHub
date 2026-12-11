@@ -48,6 +48,13 @@ type ScenePreset = {
   displays: Array<{ deviceName: string; model: string; width: number; height: number; refresh: number; primary: boolean }>;
 };
 
+type PendingPresetConfirmation = {
+  token: number;
+  name: string;
+  previous: Array<{ deviceName: string; model: string; width: number; height: number; refresh: number }>;
+  deadline: number;
+};
+
 function ScenePresets({ displays }: { displays: Display[] }) {
   const [presets, setPresets] = useState<ScenePreset[]>(() => {
     try { return JSON.parse(localStorage.getItem("display-hub-scenes") || "[]") as ScenePreset[]; }
@@ -55,6 +62,8 @@ function ScenePresets({ displays }: { displays: Display[] }) {
   });
   const [message, setMessage] = useState("");
   const [applying, setApplying] = useState(false);
+  const [pendingPreset, setPendingPreset] = useState<PendingPresetConfirmation | null>(null);
+  const [countdownNow, setCountdownNow] = useState(Date.now());
 
   useEffect(() => {
     try { localStorage.setItem("display-hub-scenes", JSON.stringify(presets)); }
@@ -78,25 +87,124 @@ function ScenePresets({ displays }: { displays: Display[] }) {
     setMessage("已保存显示器、分辨率、刷新率和主屏幕配置。");
   };
 
-  const applyPreset = async (preset: ScenePreset) => {
-    if (applying || !window.confirm("应用「" + preset.name + "」？将更改已保存设备的显示模式和主屏幕。")) return;
+  const rollbackPreset = async (pending: PendingPresetConfirmation) => {
+    setPendingPreset(null);
     setApplying(true);
-    setMessage("正在应用显示方案…");
-    try {
-      for (const item of preset.displays) {
-        if (item.width && item.height && item.refresh >= 24) {
-          await invoke("set_display_mode", { deviceName: item.deviceName, width: item.width, height: item.height, refresh: item.refresh });
-        }
+    setMessage("正在恢复场景应用前的显示模式…");
+    const failures: string[] = [];
+    for (const item of [...pending.previous].reverse()) {
+      try {
+        await invoke("set_display_mode", {
+          deviceName: item.deviceName,
+          width: item.width,
+          height: item.height,
+          refresh: item.refresh,
+        });
+      } catch (error) {
+        failures.push(item.model + "：" + String(error));
       }
-      const primary = preset.displays.find(item => item.primary);
-      if (primary) await invoke("set_primary_display", { deviceName: primary.deviceName });
-      setMessage("已向 Windows 应用「" + preset.name + "」配置。");
+    }
+    setApplying(false);
+    if (failures.length) {
+      setMessage("部分显示器自动恢复失败，请在 Windows 显示设置中检查：" + failures.join("；"));
+    } else {
+      setMessage("已恢复「" + pending.name + "」应用前的显示模式。");
+    }
+  };
+
+  const confirmPreset = async () => {
+    if (!pendingPreset) return;
+    const pending = pendingPreset;
+    setPendingPreset(null);
+    setApplying(true);
+    try {
+      const primary = presets.find(item => item.name === pending.name)?.displays.find(item => item.primary);
+      if (primary) {
+        await invoke("set_primary_display", { deviceName: primary.deviceName });
+      }
+      setMessage("已确认并保留「" + pending.name + "」场景配置。");
     } catch (error) {
-      setMessage("应用未完全完成：" + String(error));
+      setMessage("显示模式已保留，但设置主显示器失败：" + String(error));
     } finally {
       setApplying(false);
     }
   };
+
+  const applyPreset = async (preset: ScenePreset) => {
+    if (applying || pendingPreset || !window.confirm("应用「" + preset.name + "」？所有目标显示器切换成功后，会有 15 秒确认时间；超时将恢复原模式。")) return;
+
+    const previous: PendingPresetConfirmation["previous"] = [];
+    for (const item of preset.displays) {
+      const current = displays.find(display => display.name === item.deviceName);
+      if (!current) {
+        setMessage("无法应用：未检测到预设中的显示器「" + item.model + "」。");
+        return;
+      }
+      const resolution = current.resolution.match(/(\\d+)\\s*[×x]\\s*(\\d+)/);
+      const refresh = Number(current.refresh.match(/\\d+/)?.[0] || 0);
+      const width = Number(resolution?.[1] || 0);
+      const height = Number(resolution?.[2] || 0);
+      if (!width || !height || refresh < 24) {
+        setMessage("无法可靠读取「" + item.model + "」当前模式，已取消场景应用。");
+        return;
+      }
+      previous.push({ deviceName: current.name, model: current.model, width, height, refresh });
+    }
+
+    setApplying(true);
+    setMessage("正在应用场景显示模式…");
+    try {
+      for (const item of preset.displays) {
+        if (item.width && item.height && item.refresh >= 24) {
+          await invoke("set_display_mode", {
+            deviceName: item.deviceName,
+            width: item.width,
+            height: item.height,
+            refresh: item.refresh,
+          });
+        }
+      }
+      setPendingPreset({
+        token: Date.now(),
+        name: preset.name,
+        previous,
+        deadline: Date.now() + 15000,
+      });
+      setCountdownNow(Date.now());
+      setMessage("请检查所有显示器画面是否正常。");
+    } catch (error) {
+      const rollbackFailures: string[] = [];
+      for (const item of [...previous].reverse()) {
+        try {
+          await invoke("set_display_mode", {
+            deviceName: item.deviceName,
+            width: item.width,
+            height: item.height,
+            refresh: item.refresh,
+          });
+        } catch (rollbackError) {
+          rollbackFailures.push(item.model + "：" + String(rollbackError));
+        }
+      }
+      setMessage(rollbackFailures.length
+        ? "场景应用失败，且部分显示器恢复失败：" + rollbackFailures.join("；")
+        : "场景应用失败，已恢复原显示模式：" + String(error));
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!pendingPreset) return;
+    const timeout = window.setTimeout(() => {
+      void rollbackPreset(pendingPreset);
+    }, Math.max(0, pendingPreset.deadline - Date.now()));
+    const ticker = window.setInterval(() => setCountdownNow(Date.now()), 250);
+    return () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(ticker);
+    };
+  }, [pendingPreset]);
 
   return (
     <div className="scene-page">
@@ -119,6 +227,24 @@ function ScenePresets({ displays }: { displays: Display[] }) {
             </div>
           </article>
         ))}</div>}
+      {pendingPreset && (
+        <div className="mode-confirm-backdrop">
+          <section className="mode-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="preset-confirm-title">
+            <div className="mode-confirm-icon"><Aperture size={22}/></div>
+            <h2 id="preset-confirm-title">确认场景配置</h2>
+            <p>「{pendingPreset.name}」的显示模式已应用。请检查所有显示器画面是否正常。</p>
+            <div className="mode-confirm-modes">
+              <div><span>涉及设备</span><strong>{pendingPreset.previous.length} 台显示器</strong></div>
+              <div><span>恢复方式</span><strong>自动恢复各设备原分辨率与刷新率</strong></div>
+            </div>
+            <div className="mode-confirm-countdown">若不确认，将在 <strong>{Math.max(0, Math.ceil((pendingPreset.deadline - countdownNow) / 1000))}</strong> 秒后自动恢复。</div>
+            <div className="mode-confirm-actions">
+              <button className="secondary-action" onClick={() => void rollbackPreset(pendingPreset)}>恢复原配置</button>
+              <button className="apply-button" onClick={() => void confirmPreset()}>保留此场景</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
