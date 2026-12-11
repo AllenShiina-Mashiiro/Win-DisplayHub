@@ -19,6 +19,12 @@ type PendingModeConfirmation = {
   deadline: number;
 };
 
+type PendingLayoutConfirmation = {
+  previous: Array<{ deviceName: string; x: number; y: number }>;
+  displayCount: number;
+  deadline: number;
+};
+
 type Display = {
   id: number; name: string; model: string; resolution: string; refresh: string;
   gpu: string; primary: boolean; x: number; y: number; width: number; height: number;
@@ -269,6 +275,7 @@ function App() {
   const [layoutDraft, setLayoutDraft] = useState<Display[]>([]);
   const [draggedDisplayId, setDraggedDisplayId] = useState<number | null>(null);
   const [layoutMessage, setLayoutMessage] = useState("拖动屏幕卡片即可调整位置；保存后同步到 Windows。");
+  const [pendingLayout, setPendingLayout] = useState<PendingLayoutConfirmation | null>(null);
   const [savingLayout, setSavingLayout] = useState(false);
   const layoutCanvasRef = useRef<HTMLDivElement | null>(null);
 
@@ -549,6 +556,19 @@ function App() {
       window.clearInterval(ticker);
     };
   }, [pendingMode]);
+
+  useEffect(() => {
+    if (!pendingLayout) return;
+    const timeout = window.setTimeout(() => {
+      void rollbackDisplayLayout(pendingLayout);
+    }, Math.max(0, pendingLayout.deadline - Date.now()));
+    const ticker = window.setInterval(() => setCountdownNow(Date.now()), 250);
+    return () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(ticker);
+    };
+  }, [pendingLayout]);
+
   const selected = displays.find(d => d.id === selectedId) ?? displays[0];
   const layoutBounds = layoutDraft.reduce((bounds, display) => ({
     minX: Math.min(bounds.minX, display.x),
@@ -590,8 +610,28 @@ function App() {
     setDraggedDisplayId(null);
   };
 
+  const rollbackDisplayLayout = async (pending: PendingLayoutConfirmation) => {
+    setPendingLayout(null);
+    setSavingLayout(true);
+    setLayoutMessage("正在恢复保存前的显示器位置…");
+    try {
+      await invoke("set_display_layout", { positions: pending.previous });
+      await refreshDisplays();
+      setLayoutMessage("已恢复保存前的 Windows 显示器布局。");
+    } catch (error) {
+      setLayoutMessage("自动恢复布局失败，请在 Windows 显示设置中手动调整：" + String(error));
+    } finally {
+      setSavingLayout(false);
+    }
+  };
+
+  const confirmDisplayLayout = () => {
+    setPendingLayout(null);
+    setLayoutMessage("已确认并保留当前显示器布局。");
+  };
+
   const saveDisplayLayout = async () => {
-    if (savingLayout || layoutDraft.length === 0) return;
+    if (savingLayout || pendingLayout || layoutDraft.length === 0) return;
     const overlaps = layoutDraft.some((item, index) => layoutDraft.slice(index + 1).some(other =>
       item.x < other.x + other.width
       && item.x + item.width > other.x
@@ -608,8 +648,14 @@ function App() {
       await invoke("set_display_layout", {
         positions: layoutDraft.map(item => ({ deviceName: item.name, x: item.x, y: item.y })),
       });
+      setPendingLayout({
+        previous: displays.map(item => ({ deviceName: item.name, x: item.x, y: item.y })),
+        displayCount: layoutDraft.length,
+        deadline: Date.now() + 15000,
+      });
+      setCountdownNow(Date.now());
       await refreshDisplays();
-      setLayoutMessage("Windows 显示器布局已更新。");
+      setLayoutMessage("请检查所有屏幕的位置是否符合预期。");
     } catch (error) {
       setLayoutMessage("应用布局失败：" + String(error));
     } finally {
@@ -637,6 +683,24 @@ function App() {
           </section>
         </div>
       )}
+      {pendingLayout && (
+        <div className="mode-confirm-backdrop">
+          <section className="mode-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="layout-confirm-title">
+            <div className="mode-confirm-icon"><Monitor size={22}/></div>
+            <h2 id="layout-confirm-title">确认显示器布局</h2>
+            <p>Windows 已应用新的显示器位置。请确认所有屏幕排列和鼠标移动方向是否正常。</p>
+            <div className="mode-confirm-modes">
+              <div><span>涉及设备</span><strong>{pendingLayout.displayCount} 台显示器</strong></div>
+              <div><span>自动恢复</span><strong>恢复保存前的桌面坐标</strong></div>
+            </div>
+            <div className="mode-confirm-countdown">若不确认，将在 <strong>{Math.max(0, Math.ceil((pendingLayout.deadline - countdownNow) / 1000))}</strong> 秒后自动恢复。</div>
+            <div className="mode-confirm-actions">
+              <button className="secondary-action" onClick={() => void rollbackDisplayLayout(pendingLayout)}>恢复原布局</button>
+              <button className="apply-button" onClick={confirmDisplayLayout}>保留此布局</button>
+            </div>
+          </section>
+        </div>
+      )}
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Monitor size={19}/></div><span>Display<span className="brand-light">Hub</span></span><span className="version">0.1</span></div>
         <div className="side-caption">工作区</div>
@@ -655,7 +719,7 @@ function App() {
           <div className="notice"><Zap size={16}/><span>{loadError ? `检测失败：${loadError}` : loading ? "正在读取 Windows 当前显示设备…" : `已从 Windows 检测到 ${displays.length} 台活动显示设备。显示信息以系统返回结果为准。`}</span></div>
 
           <section className="section-block">
-            <div className="section-title layout-section-title"><div><h2>显示器布局</h2><p>拖动显示器卡片调整相对位置，保存后同步到 Windows 桌面</p></div><div className="layout-actions"><button className="secondary-action" onClick={() => { setLayoutDraft(displays); setLayoutMessage("已恢复 Windows 当前布局。"); }} disabled={savingLayout}>还原</button><button className="apply-button" onClick={() => void saveDisplayLayout()} disabled={savingLayout || !displays.length}>{savingLayout ? "正在保存…" : "保存布局"}</button></div></div>
+            <div className="section-title layout-section-title"><div><h2>显示器布局</h2><p>拖动显示器卡片调整相对位置，保存后同步到 Windows 桌面</p></div><div className="layout-actions"><button className="secondary-action" onClick={() => { setLayoutDraft(displays); setLayoutMessage("已恢复 Windows 当前布局。"); }} disabled={savingLayout}>还原</button><button className="apply-button" onClick={() => void saveDisplayLayout()} disabled={savingLayout || !!pendingLayout || !displays.length}>{savingLayout ? "正在保存…" : "保存布局"}</button></div></div>
             <div className="display-stage">
               <div className="display-canvas" ref={layoutCanvasRef} onDragOver={event => event.preventDefault()} onDrop={dropDisplay}>
                 {layoutDraft.map(d => <button key={d.id} draggable={!savingLayout} onDragStart={() => { setDraggedDisplayId(d.id); setSelectedId(d.id); }} onDragEnd={() => setDraggedDisplayId(null)} onClick={() => setSelectedId(d.id)} className={(selectedId === d.id ? "monitor-card chosen" : "monitor-card") + (draggedDisplayId === d.id ? " dragging" : "")} style={{ left: `calc(50% - ${layoutWidth / 2}px + ${(d.x - layoutBounds.minX) * layoutScale}px)`, top: `calc(50% - ${layoutHeight / 2}px + ${(d.y - layoutBounds.minY) * layoutScale}px)`, width: `${Math.max(d.width * layoutScale, 75)}px`, height: `${Math.max(d.height * layoutScale, 88)}px` }}>
