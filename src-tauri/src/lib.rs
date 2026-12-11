@@ -166,18 +166,9 @@ fn set_display_layout(positions: Vec<DisplayPosition>) -> Result<(), String> {
         }
         mode.dmFields |= DM_POSITION;
 
-        let test = unsafe {
-            ChangeDisplaySettingsExW(
-                device_name.as_ptr(),
-                &mode,
-                std::ptr::null_mut(),
-                CDS_TEST,
-                std::ptr::null(),
-            )
-        };
-        if test != 0 {
-            return Err(format!("Windows 拒绝了「{}」的新位置，测试返回代码：{test}", item.device_name));
-        }
+        // Do not test each monitor independently: valid multi-monitor moves can
+        // temporarily overlap the old position of another display. The complete
+        // topology is staged below and committed once as a single Windows update.
 
         original_modes.push((device_name.clone(), original));
         target_modes.push((device_name, mode));
