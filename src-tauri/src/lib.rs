@@ -127,6 +127,7 @@ fn set_display_layout(positions: Vec<DisplayPosition>) -> Result<(), String> {
     let mut names = std::collections::HashSet::new();
     let mut original_modes: Vec<(Vec<u16>, DEVMODEW)> = Vec::new();
     let mut target_modes: Vec<(Vec<u16>, DEVMODEW)> = Vec::new();
+    let mut rectangles: Vec<(i64, i64, i64, i64)> = Vec::new();
 
     for item in &positions {
         if item.device_name.trim().is_empty()
@@ -143,6 +144,21 @@ fn set_display_layout(positions: Vec<DisplayPosition>) -> Result<(), String> {
         if unsafe { EnumDisplaySettingsW(device_name.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode) } == 0 {
             return Err(format!("无法读取「{}」的当前显示模式。", item.device_name));
         }
+
+        if mode.dmPelsWidth == 0 || mode.dmPelsHeight == 0 {
+            return Err(format!("「{}」的当前分辨率无效，无法安全调整布局。", item.device_name));
+        }
+        let left = item.x as i64;
+        let top = item.y as i64;
+        let right = left + mode.dmPelsWidth as i64;
+        let bottom = top + mode.dmPelsHeight as i64;
+        if rectangles.iter().any(|(other_left, other_top, other_right, other_bottom)| {
+            left < *other_right && right > *other_left
+                && top < *other_bottom && bottom > *other_top
+        }) {
+            return Err(format!("「{}」的新位置与其他显示器重叠。", item.device_name));
+        }
+        rectangles.push((left, top, right, bottom));
 
         let original = unsafe { std::ptr::read(&mode) };
         unsafe {
