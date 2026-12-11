@@ -1,6 +1,7 @@
 use serde::Serialize;
 use windows_sys::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetMonitorCapabilities,
+    GetMonitorContrast, SetMonitorContrast,
     GetNumberOfPhysicalMonitorsFromHMONITOR,
     GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
     DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
@@ -430,6 +431,66 @@ fn get_display_brightness(device_name: String) -> Result<BrightnessInfo, String>
     Ok(BrightnessInfo { current, minimum, maximum })
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ContrastInfo {
+    current: u32,
+    minimum: u32,
+    maximum: u32,
+}
+
+#[tauri::command]
+fn get_display_contrast(device_name: String) -> Result<ContrastInfo, String> {
+    let physical = physical_monitors_for_device(&device_name)?;
+    let mut minimum = 0u32;
+    let mut current = 0u32;
+    let mut maximum = 0u32;
+    let success = unsafe {
+        GetMonitorContrast(
+            physical[0].hPhysicalMonitor,
+            &mut minimum,
+            &mut current,
+            &mut maximum,
+        )
+    } != 0;
+    unsafe { DestroyPhysicalMonitors(physical.len() as u32, physical.as_ptr()); }
+    if !success || maximum <= minimum {
+        return Err("显示器未响应对比度读取请求。请确认 OSD 已开启 DDC/CI，且该型号支持标准对比度控制。".to_string());
+    }
+    Ok(ContrastInfo { current, minimum, maximum })
+}
+
+#[tauri::command]
+fn set_display_contrast(device_name: String, percent: u32) -> Result<(), String> {
+    if percent > 100 {
+        return Err("对比度值必须在 0 到 100 之间。".to_string());
+    }
+    let physical = physical_monitors_for_device(&device_name)?;
+    let mut minimum = 0u32;
+    let mut current = 0u32;
+    let mut maximum = 0u32;
+    let readable = unsafe {
+        GetMonitorContrast(
+            physical[0].hPhysicalMonitor,
+            &mut minimum,
+            &mut current,
+            &mut maximum,
+        )
+    } != 0;
+    if !readable || maximum <= minimum {
+        unsafe { DestroyPhysicalMonitors(physical.len() as u32, physical.as_ptr()); }
+        return Err("显示器不支持标准 DDC/CI 对比度控制，或未开启该功能。".to_string());
+    }
+    let target = minimum + ((maximum - minimum) * percent / 100);
+    let success = unsafe { SetMonitorContrast(physical[0].hPhysicalMonitor, target) } != 0;
+    unsafe { DestroyPhysicalMonitors(physical.len() as u32, physical.as_ptr()); }
+    if success {
+        Ok(())
+    } else {
+        Err("显示器拒绝了对比度设置请求。请检查 OSD 中的 DDC/CI 开关。".to_string())
+    }
+}
+
 #[tauri::command]
 fn set_display_brightness(device_name: String, percent: u32) -> Result<(), String> {
     if percent > 100 {
@@ -464,7 +525,7 @@ fn set_display_brightness(device_name: String, percent: u32) -> Result<(), Strin
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness, get_display_modes, set_display_mode, get_display_capabilities, get_display_hdr, set_display_hdr])
+        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness, get_display_contrast, set_display_contrast, get_display_modes, set_display_mode, get_display_capabilities, get_display_hdr, set_display_hdr])
         .run(tauri::generate_context!())
         .expect("error while running Display Hub");
 }
