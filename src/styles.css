@@ -371,3 +371,18 @@ body { font-size: 15px; }
   .mode-confirm-actions { flex-direction: column-reverse; }
   .mode-confirm-actions button { width: 100%; }
 }
+
+
+/* Interactive Windows desktop layout editor */
+.layout-section-title { align-items: center; }
+.layout-actions { display: flex; align-items: center; gap: 8px; }
+.layout-actions .secondary-action,
+.layout-actions .apply-button { min-height: 32px; padding: 0 12px; font-size: 12px; }
+.layout-message { min-height: 18px; margin: 9px 2px 0; color: var(--text-secondary); font-size: 11px; }
+.display-canvas { touch-action: none; }
+.monitor-card { cursor: grab; user-select: none; }
+.monitor-card:active,
+.monitor-card.dragging { cursor: grabbing; opacity: .72; }
+@media (max-width: 1050px) {
+  .layout-section-title { align-items: flex-start; flex-direction: column; gap: 10px; }
+}
