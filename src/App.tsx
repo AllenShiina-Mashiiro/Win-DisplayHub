@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Activity, Aperture, ArrowDownToLine, AudioWaveform, Check,
@@ -560,7 +560,7 @@ function App() {
   const layoutWidth = (layoutBounds.maxX - layoutBounds.minX) * layoutScale;
   const layoutHeight = (layoutBounds.maxY - layoutBounds.minY) * layoutScale;
 
-  const dropDisplay = (event: React.DragEvent<HTMLDivElement>) => {
+  const dropDisplay = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     if (draggedDisplayId === null || !layoutCanvasRef.current) return;
     const dragged = layoutDraft.find(item => item.id === draggedDisplayId);
