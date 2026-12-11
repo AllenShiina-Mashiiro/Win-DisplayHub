@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Activity, Aperture, ArrowDownToLine, AudioWaveform, Check,
@@ -266,6 +266,11 @@ function App() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [settingPrimary, setSettingPrimary] = useState(false);
+  const [layoutDraft, setLayoutDraft] = useState<Display[]>([]);
+  const [draggedDisplayId, setDraggedDisplayId] = useState<number | null>(null);
+  const [layoutMessage, setLayoutMessage] = useState("拖动屏幕卡片即可调整位置；保存后同步到 Windows。");
+  const [savingLayout, setSavingLayout] = useState(false);
+  const layoutCanvasRef = useRef<HTMLDivElement | null>(null);
 
   const refreshDisplays = async () => {
     setLoading(true);
@@ -282,6 +287,9 @@ function App() {
   };
 
   useEffect(() => { void refreshDisplays(); }, []);
+  useEffect(() => {
+    setLayoutDraft(displays);
+  }, [displays]);
 
   useEffect(() => {
     if (!selected) return;
@@ -542,7 +550,7 @@ function App() {
     };
   }, [pendingMode]);
   const selected = displays.find(d => d.id === selectedId) ?? displays[0];
-  const layoutBounds = displays.reduce((bounds, display) => ({
+  const layoutBounds = layoutDraft.reduce((bounds, display) => ({
     minX: Math.min(bounds.minX, display.x),
     minY: Math.min(bounds.minY, display.y),
     maxX: Math.max(bounds.maxX, display.x + Math.max(display.width, 1)),
@@ -551,6 +559,63 @@ function App() {
   const layoutScale = Math.min(700 / Math.max(layoutBounds.maxX - layoutBounds.minX, 1), 170 / Math.max(layoutBounds.maxY - layoutBounds.minY, 1));
   const layoutWidth = (layoutBounds.maxX - layoutBounds.minX) * layoutScale;
   const layoutHeight = (layoutBounds.maxY - layoutBounds.minY) * layoutScale;
+
+  const dropDisplay = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (draggedDisplayId === null || !layoutCanvasRef.current) return;
+    const dragged = layoutDraft.find(item => item.id === draggedDisplayId);
+    if (!dragged) return;
+    const rect = layoutCanvasRef.current.getBoundingClientRect();
+    const offsetX = (rect.width - layoutWidth) / 2;
+    const offsetY = (rect.height - layoutHeight) / 2;
+    const left = event.clientX - rect.left - (dragged.width * layoutScale) / 2;
+    const top = event.clientY - rect.top - (dragged.height * layoutScale) / 2;
+    const x = Math.round(layoutBounds.minX + (left - offsetX) / layoutScale);
+    const y = Math.round(layoutBounds.minY + (top - offsetY) / layoutScale);
+    const candidate = { ...dragged, x, y };
+    const overlaps = layoutDraft.some(other => {
+      if (other.id === dragged.id) return false;
+      return candidate.x < other.x + other.width
+        && candidate.x + candidate.width > other.x
+        && candidate.y < other.y + other.height
+        && candidate.y + candidate.height > other.y;
+    });
+    if (overlaps) {
+      setLayoutMessage("位置无效：显示器不能互相重叠。");
+      setDraggedDisplayId(null);
+      return;
+    }
+    setLayoutDraft(current => current.map(item => item.id === dragged.id ? candidate : item));
+    setLayoutMessage("布局已调整，尚未写入 Windows。点击“保存布局”应用。");
+    setDraggedDisplayId(null);
+  };
+
+  const saveDisplayLayout = async () => {
+    if (savingLayout || layoutDraft.length === 0) return;
+    const overlaps = layoutDraft.some((item, index) => layoutDraft.slice(index + 1).some(other =>
+      item.x < other.x + other.width
+      && item.x + item.width > other.x
+      && item.y < other.y + other.height
+      && item.y + item.height > other.y
+    ));
+    if (overlaps) {
+      setLayoutMessage("布局存在重叠，请先调整显示器位置。");
+      return;
+    }
+    setSavingLayout(true);
+    setLayoutMessage("正在将布局写入 Windows 显示配置…");
+    try {
+      await invoke("set_display_layout", {
+        positions: layoutDraft.map(item => ({ deviceName: item.name, x: item.x, y: item.y })),
+      });
+      await refreshDisplays();
+      setLayoutMessage("Windows 显示器布局已更新。");
+    } catch (error) {
+      setLayoutMessage("应用布局失败：" + String(error));
+    } finally {
+      setSavingLayout(false);
+    }
+  };
 
   return (
     <main className="app-shell" data-theme={theme}>
@@ -590,14 +655,15 @@ function App() {
           <div className="notice"><Zap size={16}/><span>{loadError ? `检测失败：${loadError}` : loading ? "正在读取 Windows 当前显示设备…" : `已从 Windows 检测到 ${displays.length} 台活动显示设备。显示信息以系统返回结果为准。`}</span></div>
 
           <section className="section-block">
-            <div className="section-title"><div><h2>显示器布局</h2><p>选择显示器以查看详细信息</p></div><span className="layout-hint"><Command size={13}/> 拖动排列 · 即将支持</span></div>
+            <div className="section-title layout-section-title"><div><h2>显示器布局</h2><p>拖动显示器卡片调整相对位置，保存后同步到 Windows 桌面</p></div><div className="layout-actions"><button className="secondary-action" onClick={() => { setLayoutDraft(displays); setLayoutMessage("已恢复 Windows 当前布局。"); }} disabled={savingLayout}>还原</button><button className="apply-button" onClick={() => void saveDisplayLayout()} disabled={savingLayout || !displays.length}>{savingLayout ? "正在保存…" : "保存布局"}</button></div></div>
             <div className="display-stage">
-              <div className="display-canvas">
-                {displays.map(d => <button key={d.id} onClick={() => setSelectedId(d.id)} className={selectedId === d.id ? "monitor-card chosen" : "monitor-card"} style={{ left: `calc(50% - ${layoutWidth / 2}px + ${(d.x - layoutBounds.minX) * layoutScale}px)`, top: `calc(50% - ${layoutHeight / 2}px + ${(d.y - layoutBounds.minY) * layoutScale}px)`, width: `${Math.max(d.width * layoutScale, 75)}px`, height: `${Math.max(d.height * layoutScale, 88)}px` }}>
+              <div className="display-canvas" ref={layoutCanvasRef} onDragOver={event => event.preventDefault()} onDrop={dropDisplay}>
+                {layoutDraft.map(d => <button key={d.id} draggable={!savingLayout} onDragStart={() => { setDraggedDisplayId(d.id); setSelectedId(d.id); }} onDragEnd={() => setDraggedDisplayId(null)} onClick={() => setSelectedId(d.id)} className={(selectedId === d.id ? "monitor-card chosen" : "monitor-card") + (draggedDisplayId === d.id ? " dragging" : "")} style={{ left: `calc(50% - ${layoutWidth / 2}px + ${(d.x - layoutBounds.minX) * layoutScale}px)`, top: `calc(50% - ${layoutHeight / 2}px + ${(d.y - layoutBounds.minY) * layoutScale}px)`, width: `${Math.max(d.width * layoutScale, 75)}px`, height: `${Math.max(d.height * layoutScale, 88)}px` }}>
                   <div className="monitor-screen"><div className="screen-glow"/><Monitor size={30}/><strong>{d.id}</strong><span>{d.primary ? "主显示器" : d.kind}</span><small>{d.refresh}</small></div><div className="monitor-stand"/></button>)}
               </div>
-              <div className="stage-footer"><span><i className="legend-dot primary-legend"/>主显示器</span><span><i className="legend-dot"/>扩展显示器</span><span className="stage-resolution">桌面工作区 · {displays.length} 台设备</span></div>
+              <div className="stage-footer"><span><i className="legend-dot primary-legend"/>主显示器</span><span><i className="legend-dot"/>扩展显示器</span><span className="stage-resolution">桌面坐标 · {layoutDraft.length} 台设备</span></div>
             </div>
+            <p className="layout-message">{layoutMessage}</p>
           </section>
 
           <section className="section-block detail-section">
