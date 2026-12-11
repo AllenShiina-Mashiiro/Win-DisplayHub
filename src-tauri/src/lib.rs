@@ -17,7 +17,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     EnumDisplayDevicesW, EnumDisplaySettingsW, DISPLAY_DEVICEW, DEVMODEW,
     ChangeDisplaySettingsExW, DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICE_PRIMARY_DEVICE,
     ENUM_CURRENT_SETTINGS, CDS_SET_PRIMARY, CDS_UPDATEREGISTRY, CDS_TEST,
-    DM_PELSWIDTH, DM_PELSHEIGHT, DM_DISPLAYFREQUENCY,
+    DM_PELSWIDTH, DM_PELSHEIGHT, DM_DISPLAYFREQUENCY, DM_POSITION, CDS_NORESET,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -108,6 +108,122 @@ fn get_displays() -> Result<Vec<DisplayInfo>, String> {
         return Err("Windows 没有返回活动的显示设备。请检查显示器连接状态。".to_string());
     }
     Ok(displays)
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DisplayPosition {
+    device_name: String,
+    x: i32,
+    y: i32,
+}
+
+#[tauri::command]
+fn set_display_layout(positions: Vec<DisplayPosition>) -> Result<(), String> {
+    if positions.is_empty() || positions.len() > 16 {
+        return Err("布局必须包含 1 到 16 台显示器。".to_string());
+    }
+
+    let mut names = std::collections::HashSet::new();
+    let mut original_modes: Vec<(Vec<u16>, DEVMODEW)> = Vec::new();
+    let mut target_modes: Vec<(Vec<u16>, DEVMODEW)> = Vec::new();
+
+    for item in &positions {
+        if item.device_name.trim().is_empty()
+            || item.x.abs() > 32768
+            || item.y.abs() > 32768
+            || !names.insert(item.device_name.to_lowercase())
+        {
+            return Err("布局包含无效坐标、空设备名称或重复设备。".to_string());
+        }
+
+        let device_name: Vec<u16> = item.device_name.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut mode: DEVMODEW = unsafe { std::mem::zeroed() };
+        mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        if unsafe { EnumDisplaySettingsW(device_name.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode) } == 0 {
+            return Err(format!("无法读取「{}」的当前显示模式。", item.device_name));
+        }
+
+        let original = unsafe { std::ptr::read(&mode) };
+        unsafe {
+            mode.Anonymous1.Anonymous2.dmPosition = POINT { x: item.x, y: item.y };
+        }
+        mode.dmFields |= DM_POSITION;
+
+        let test = unsafe {
+            ChangeDisplaySettingsExW(
+                device_name.as_ptr(),
+                &mode,
+                std::ptr::null_mut(),
+                CDS_TEST,
+                std::ptr::null(),
+            )
+        };
+        if test != 0 {
+            return Err(format!("Windows 拒绝了「{}」的新位置，测试返回代码：{test}", item.device_name));
+        }
+
+        original_modes.push((device_name.clone(), original));
+        target_modes.push((device_name, mode));
+    }
+
+    let mut stage_error: Option<String> = None;
+    for (device_name, mode) in &target_modes {
+        let result = unsafe {
+            ChangeDisplaySettingsExW(
+                device_name.as_ptr(),
+                mode,
+                std::ptr::null_mut(),
+                CDS_UPDATEREGISTRY | CDS_NORESET,
+                std::ptr::null(),
+            )
+        };
+        if result != 0 {
+            stage_error = Some(format!("暂存显示器位置失败，Windows 返回代码：{result}"));
+            break;
+        }
+    }
+
+    if stage_error.is_none() {
+        let result = unsafe {
+            ChangeDisplaySettingsExW(
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null(),
+            )
+        };
+        if result != 0 {
+            stage_error = Some(format!("提交显示器布局失败，Windows 返回代码：{result}"));
+        }
+    }
+
+    if let Some(error) = stage_error {
+        for (device_name, mode) in &original_modes {
+            let _ = unsafe {
+                ChangeDisplaySettingsExW(
+                    device_name.as_ptr(),
+                    mode,
+                    std::ptr::null_mut(),
+                    CDS_UPDATEREGISTRY | CDS_NORESET,
+                    std::ptr::null(),
+                )
+            };
+        }
+        let _ = unsafe {
+            ChangeDisplaySettingsExW(
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null(),
+            )
+        };
+        return Err(error + "；已请求恢复原布局。");
+    }
+
+    Ok(())
 }
 
 #[tauri::command]
@@ -525,7 +641,7 @@ fn set_display_brightness(device_name: String, percent: u32) -> Result<(), Strin
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_displays, set_primary_display, get_display_brightness, set_display_brightness, get_display_contrast, set_display_contrast, get_display_modes, set_display_mode, get_display_capabilities, get_display_hdr, set_display_hdr])
+        .invoke_handler(tauri::generate_handler![get_displays, set_display_layout, set_primary_display, get_display_brightness, set_display_brightness, get_display_contrast, set_display_contrast, get_display_modes, set_display_mode, get_display_capabilities, get_display_hdr, set_display_hdr])
         .run(tauri::generate_context!())
         .expect("error while running Display Hub");
 }
