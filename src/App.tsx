@@ -198,7 +198,7 @@ function App() {
     const previous = current ?? {
       width: selected.width,
       height: selected.height,
-      refresh: Number(selected.refresh.match(/\\d+/)?.[0] || 0),
+      refresh: Number(selected.refresh.match(/\d+/)?.[0] || 0),
       current: true,
     };
     if (!previous.width || !previous.height || previous.refresh < 24) {
