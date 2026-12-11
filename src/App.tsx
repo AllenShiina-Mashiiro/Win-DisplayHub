@@ -51,6 +51,7 @@ type ScenePreset = {
 type PendingPresetConfirmation = {
   token: number;
   name: string;
+  primaryDeviceName?: string;
   previous: Array<{ deviceName: string; model: string; width: number; height: number; refresh: number }>;
   deadline: number;
 };
@@ -118,9 +119,8 @@ function ScenePresets({ displays }: { displays: Display[] }) {
     setPendingPreset(null);
     setApplying(true);
     try {
-      const primary = presets.find(item => item.name === pending.name)?.displays.find(item => item.primary);
-      if (primary) {
-        await invoke("set_primary_display", { deviceName: primary.deviceName });
+      if (pending.primaryDeviceName) {
+        await invoke("set_primary_display", { deviceName: pending.primaryDeviceName });
       }
       setMessage("已确认并保留「" + pending.name + "」场景配置。");
     } catch (error) {
@@ -133,15 +133,23 @@ function ScenePresets({ displays }: { displays: Display[] }) {
   const applyPreset = async (preset: ScenePreset) => {
     if (applying || pendingPreset || !window.confirm("应用「" + preset.name + "」？所有目标显示器切换成功后，会有 15 秒确认时间；超时将恢复原模式。")) return;
 
+    if (!preset.displays.length) {
+      setMessage("这个场景没有可应用的显示器配置。");
+      return;
+    }
     const previous: PendingPresetConfirmation["previous"] = [];
     for (const item of preset.displays) {
+      if (item.width < 640 || item.height < 480 || item.refresh < 24) {
+        setMessage("预设中的显示模式参数无效，已取消应用。");
+        return;
+      }
       const current = displays.find(display => display.name === item.deviceName);
       if (!current) {
         setMessage("无法应用：未检测到预设中的显示器「" + item.model + "」。");
         return;
       }
-      const resolution = current.resolution.match(/(\\d+)\\s*[×x]\\s*(\\d+)/);
-      const refresh = Number(current.refresh.match(/\\d+/)?.[0] || 0);
+      const resolution = current.resolution.match(/(\d+)\s*[×x]\s*(\d+)/);
+      const refresh = Number(current.refresh.match(/\d+/)?.[0] || 0);
       const width = Number(resolution?.[1] || 0);
       const height = Number(resolution?.[2] || 0);
       if (!width || !height || refresh < 24) {
@@ -167,6 +175,7 @@ function ScenePresets({ displays }: { displays: Display[] }) {
       setPendingPreset({
         token: Date.now(),
         name: preset.name,
+        primaryDeviceName: preset.displays.find(item => item.primary)?.deviceName,
         previous,
         deadline: Date.now() + 15000,
       });
