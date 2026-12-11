@@ -130,8 +130,8 @@ fn set_display_layout(positions: Vec<DisplayPosition>) -> Result<(), String> {
 
     for item in &positions {
         if item.device_name.trim().is_empty()
-            || item.x.abs() > 32768
-            || item.y.abs() > 32768
+            || !(-32768..=32768).contains(&item.x)
+            || !(-32768..=32768).contains(&item.y)
             || !names.insert(item.device_name.to_lowercase())
         {
             return Err("布局包含无效坐标、空设备名称或重复设备。".to_string());
