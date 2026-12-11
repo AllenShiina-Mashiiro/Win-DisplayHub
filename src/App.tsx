@@ -10,6 +10,14 @@ import {
 type DisplayMode = { width: number; height: number; refresh: number; current: boolean };
 type DisplayCapabilities = { ddcCi: boolean; brightness: boolean; contrast: boolean; colorTemperature: boolean };
 type HdrInfo = { supported: boolean; enabled: boolean; bitsPerColorChannel: number };
+type PendingModeConfirmation = {
+  token: number;
+  deviceName: string;
+  model: string;
+  previous: { width: number; height: number; refresh: number };
+  target: { width: number; height: number; refresh: number };
+  deadline: number;
+};
 
 type Display = {
   id: number; name: string; model: string; resolution: string; refresh: string;
@@ -182,22 +190,72 @@ function App() {
   }, [selectedId, displays]);
 
   const applyDisplayMode = async () => {
-    if (!selected || !selectedModeKey || applyingMode) return;
+    if (!selected || !selectedModeKey || applyingMode || pendingMode) return;
     const [resolution, rate] = selectedModeKey.split("@");
     const [width, height] = resolution.split("x").map(Number);
     const refresh = Number(rate);
-    if (!window.confirm(`确定将「${selected.model}」切换为 ${width} × ${height}、${refresh} Hz 吗？如果画面异常，Windows 通常会在确认超时后恢复。`)) return;
+    const current = displayModes.find(item => item.current);
+    const previous = current ?? {
+      width: selected.width,
+      height: selected.height,
+      refresh: Number(selected.refresh.match(/\\d+/)?.[0] || 0),
+      current: true,
+    };
+    if (!previous.width || !previous.height || previous.refresh < 24) {
+      setModeMessage("无法可靠读取当前显示模式，已取消切换以避免无法自动恢复。");
+      return;
+    }
+    if (previous.width === width && previous.height === height && previous.refresh === refresh) {
+      setModeMessage("所选模式已经是当前模式。");
+      return;
+    }
+    if (!window.confirm(`即将把「${selected.model}」切换为 ${width} × ${height}、${refresh} Hz。切换成功后会有 15 秒确认时间；未确认将自动恢复为 ${previous.width} × ${previous.height}、${previous.refresh} Hz。`)) return;
     setApplyingMode(true);
     setModeMessage("正在测试并应用显示模式…");
     try {
       await invoke("set_display_mode", { deviceName: selected.name, width, height, refresh });
-      await refreshDisplays();
-      setModeMessage("显示模式已应用");
+      setPendingMode({
+        token: Date.now(),
+        deviceName: selected.name,
+        model: selected.model,
+        previous: { width: previous.width, height: previous.height, refresh: previous.refresh },
+        target: { width, height, refresh },
+        deadline: Date.now() + 15000,
+      });
+      setCountdownNow(Date.now());
+      setModeMessage("请确认新显示模式是否正常。");
     } catch (error) {
-      setModeMessage(String(error));
+      setModeMessage("切换失败，原显示模式未更改：" + String(error));
     } finally {
       setApplyingMode(false);
     }
+  };
+
+  const rollbackDisplayMode = async (pending: PendingModeConfirmation) => {
+    setPendingMode(null);
+    setApplyingMode(true);
+    setModeMessage("正在恢复原显示模式…");
+    try {
+      await invoke("set_display_mode", {
+        deviceName: pending.deviceName,
+        width: pending.previous.width,
+        height: pending.previous.height,
+        refresh: pending.previous.refresh,
+      });
+      await refreshDisplays();
+      setModeMessage("已恢复原显示模式。");
+    } catch (error) {
+      setModeMessage("自动恢复失败，请在 Windows 设置中手动恢复原模式：" + String(error));
+    } finally {
+      setApplyingMode(false);
+    }
+  };
+
+  const confirmDisplayMode = async () => {
+    if (!pendingMode) return;
+    setPendingMode(null);
+    setModeMessage("已确认新显示模式。");
+    await refreshDisplays();
   };
 
   useEffect(() => {
@@ -276,6 +334,8 @@ function App() {
   const [selectedModeKey, setSelectedModeKey] = useState("");
   const [modeMessage, setModeMessage] = useState("正在读取可用显示模式…");
   const [applyingMode, setApplyingMode] = useState(false);
+  const [pendingMode, setPendingMode] = useState<PendingModeConfirmation | null>(null);
+  const [countdownNow, setCountdownNow] = useState(Date.now());
   const [displayCapabilities, setDisplayCapabilities] = useState<DisplayCapabilities | null>(null);
   const [hdrInfo, setHdrInfo] = useState<HdrInfo | null>(null);
   const [hdrMessage, setHdrMessage] = useState("正在检测 HDR…");
@@ -296,6 +356,19 @@ function App() {
       // Theme still works for this session when storage is unavailable.
     }
   }, [theme]);
+
+  useEffect(() => {
+    if (!pendingMode) return;
+    const remaining = Math.max(0, pendingMode.deadline - Date.now());
+    const timeout = window.setTimeout(() => {
+      void rollbackDisplayMode(pendingMode);
+    }, remaining);
+    const ticker = window.setInterval(() => setCountdownNow(Date.now()), 250);
+    return () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(ticker);
+    };
+  }, [pendingMode]);
   const selected = displays.find(d => d.id === selectedId) ?? displays[0];
   const layoutBounds = displays.reduce((bounds, display) => ({
     minX: Math.min(bounds.minX, display.x),
@@ -309,6 +382,24 @@ function App() {
 
   return (
     <main className="app-shell" data-theme={theme}>
+      {pendingMode && (
+        <div className="mode-confirm-backdrop">
+          <section className="mode-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="mode-confirm-title">
+            <div className="mode-confirm-icon"><Monitor size={22}/></div>
+            <h2 id="mode-confirm-title">确认显示模式</h2>
+            <p>「{pendingMode.model}」已切换到新模式。请检查画面是否清晰、位置是否正常。</p>
+            <div className="mode-confirm-modes">
+              <div><span>新模式</span><strong>{pendingMode.target.width} × {pendingMode.target.height} · {pendingMode.target.refresh} Hz</strong></div>
+              <div><span>恢复模式</span><strong>{pendingMode.previous.width} × {pendingMode.previous.height} · {pendingMode.previous.refresh} Hz</strong></div>
+            </div>
+            <div className="mode-confirm-countdown">若不确认，将在 <strong>{Math.max(0, Math.ceil((pendingMode.deadline - countdownNow) / 1000))}</strong> 秒后自动恢复。</div>
+            <div className="mode-confirm-actions">
+              <button className="secondary-action" onClick={() => void rollbackDisplayMode(pendingMode)}>恢复原模式</button>
+              <button className="apply-button" onClick={() => void confirmDisplayMode()}>保留此显示模式</button>
+            </div>
+          </section>
+        </div>
+      )}
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Monitor size={19}/></div><span>Display<span className="brand-light">Hub</span></span><span className="version">0.1</span></div>
         <div className="side-caption">工作区</div>
