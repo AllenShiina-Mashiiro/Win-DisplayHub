@@ -539,10 +539,12 @@ export function Settings({ displays, selectedId, onSelect, onChanged }: Props) {
 
       <section className="section-block lower-grid">
         <div className="capability-row">
-          <div>
+          <div className="capability-label">
             <Aperture size={17} />
-            <span>HDR 高动态范围</span>
-            <small>{hdrMessage}</small>
+            <div>
+              <span>HDR 高动态范围</span>
+              <small>{hdrMessage}</small>
+            </div>
           </div>
           <span className="capability-state">
             {hdr === null ? "检测中" : hdr.supported ? (hdr.enabled ? "已开启" : "已关闭") : "不支持"}
@@ -558,10 +560,12 @@ export function Settings({ displays, selectedId, onSelect, onChanged }: Props) {
         </div>
 
         <div className="capability-row">
-          <div>
+          <div className="capability-label">
             <Cable size={17} />
-            <span>输入源</span>
-            <small>{inputMessage}</small>
+            <div>
+              <span>输入源</span>
+              <small>{inputMessage}</small>
+            </div>
           </div>
           <select
             aria-label="输入源"
