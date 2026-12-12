@@ -21,12 +21,29 @@ jobs:
 
       - name: Set up stable Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
 
       - name: Install frontend dependencies
         run: npm install
 
+      - name: Check frontend types
+        run: npx tsc --noEmit
+
+      - name: Run frontend tests
+        run: npm test
+
       - name: Build frontend
         run: npm run build
+
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+
+      - name: Lint Tauri backend
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: Test Tauri backend
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-default-features
 
       - name: Check Tauri backend
         run: cargo check --manifest-path src-tauri/Cargo.toml --no-default-features
