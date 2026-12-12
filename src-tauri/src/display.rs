@@ -471,7 +471,24 @@ pub fn set_display_layout(
 
 #[tauri::command]
 pub fn get_disabled_displays(app: tauri::AppHandle) -> Vec<DisabledDisplay> {
-    store::read_json::<Vec<DisabledDisplay>>(&app, DISABLED_FILE)
+    let saved = store::read_json::<Vec<DisabledDisplay>>(&app, DISABLED_FILE);
+    if saved.is_empty() {
+        return saved;
+    }
+
+    // A display may have been switched back on from Windows display settings.
+    // Keeping such a record would offer a "re-enable" action that can only
+    // fail, so stale entries are dropped here.
+    let active = enumerate_active();
+    let (still_disabled, reenabled): (Vec<_>, Vec<_>) = saved.into_iter().partition(|item| {
+        !active
+            .iter()
+            .any(|display| display.name.eq_ignore_ascii_case(&item.device_name))
+    });
+    if !reenabled.is_empty() {
+        let _ = store::write_json(&app, DISABLED_FILE, &still_disabled);
+    }
+    still_disabled
 }
 
 fn friendly_name(device_name: &str) -> Option<String> {
